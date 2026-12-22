@@ -1,0 +1,403 @@
+\documentclass[conference]{IEEEtran}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[spanish,es-tabla,es-noshorthands,es-lcroman]{babel}
+\usepackage{amsmath,amssymb,graphicx,booktabs,tabularx,array,microtype,cite}
+\usepackage{siunitx}
+\sisetup{output-decimal-marker={,},per-mode=symbol,group-minimum-digits=5,group-separator={\,},retain-explicit-plus,range-phrase={ a }}
+\usepackage[american]{circuitikz}
+\usetikzlibrary{positioning,arrows.meta,calc}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.17,/pgf/number format/use comma,/pgf/number format/1000 sep={},
+  every axis/.append style={font=\footnotesize,line width=0.5pt,grid=major,
+  grid style={gray!25,line width=0.3pt},tick align=outside,tick pos=left,
+  legend style={font=\scriptsize,draw=gray!50,fill=white,cells={anchor=west}}}}
+\definecolor{azul}{RGB}{31,94,168}
+\definecolor{naranja}{RGB}{208,92,20}
+\usepackage[hidelinks]{hyperref}
+\hypersetup{pdftitle={Mezclador de audio de tres canales con control digital de volumen},
+  pdfauthor={Maickol A. Fernández Obando, Yerbis Vargas Morales}}
+\newcommand{\red}[1]{\textsf{\small #1}}
+\newcommand{\negado}[1]{\overline{#1}}
+\newcommand{\UP}{\mathrm{UP}}
+\newcommand{\DN}{\mathrm{DN}}
+\newcommand{\PL}{\overline{\mathrm{PL}}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+
+\begin{document}
+\renewcommand{\IEEEkeywordsname}{Palabras clave}
+\title{Mezclador de Audio de Tres Canales con Control Digital de Volumen}
+\author{\IEEEauthorblockN{Maickol A. Fernández Obando}
+\IEEEauthorblockA{\textit{Escuela de Ingeniería Electrónica}\\
+\textit{Tecnológico de Costa Rica}\\
+Campus San Carlos\\
+unknownhuman@estudiantec.cr}
+\and
+\IEEEauthorblockN{Yerbis Vargas Morales}
+\IEEEauthorblockA{\textit{Escuela de Ingeniería Electrónica}\\
+\textit{Tecnológico de Costa Rica}\\
+Campus San Carlos\\
+yerbis67@estudiantec.cr}}
+\maketitle
+
+\begin{abstract}
+Se presenta el diseño de un mezclador de audio de tres canales sin microcontrolador. Tres interruptores seleccionan las fuentes, una red de resistencias las suma y un LM3875 excita un parlante de \qty{8}{\ohm}. El volumen se ajusta con dos pulsadores: un contador 74LS192 con topes en 0 y 7 direcciona dos multiplexores 4051, uno para la atenuación y otro para una barra de ocho LED. Cada módulo se analizó y se simuló a partir de las conexiones extraídas de los archivos de diseño. En ngspice, las siete combinaciones de canales coinciden con el modelo analítico con una diferencia menor que el \qty{0,1}{\percent}, la banda se extiende de \qty{7,2}{\hertz} a \qty{291}{\kilo\hertz} y la salida alcanza \qty{5}{\watt} antes del recorte, o \qty{3}{\watt} con la caída máxima de la hoja de datos. El contador respetó los topes en \num{8000} pulsaciones con retardos aleatorios. El análisis también muestra qué debe cambiar para unir los módulos, en especial la derivación a tierra del atenuador, sin la cual el volumen no varía. Los resultados numéricos son de simulación. Una primera implementación estéreo en protoboard, con el LM384N en lugar del LM3875, llegó a funcionar.
+\end{abstract}
+\begin{IEEEkeywords}
+mezclador de audio, multiplexor analógico, contador up/down, control de volumen, LM3875, ngspice
+\end{IEEEkeywords}
+
+\section{Introducción}
+Un mezclador combina varias señales de audio en una sola salida y permite decidir cuáles se escuchan y con qué nivel. El proyecto que origina este trabajo~\cite{enunciado} pide tres fuentes, que deben poder oírse por separado o en cualquier combinación, y un volumen controlado con pulsadores cuyo nivel se muestre en LED.
+
+El mezclador descrito cumple esas funciones con circuitos analógicos y lógica discreta. Se divide en cuatro módulos, diseñados en archivos independientes, y un quinto archivo que los reúne. Los aportes de este artículo son:
+\begin{itemize}
+\item la descripción y el modelo analítico de la suma pasiva, el atenuador de ocho niveles y la barra de LED;
+\item un contador con topes que no se desborda al pulsar en los extremos, verificado con retardos aleatorios;
+\item la comprobación de los módulos en ngspice a partir de sus propias conexiones;
+\item el análisis de la unión de los módulos, con las correcciones que requiere y su efecto en el volumen;
+\item una primera implementación estéreo en protoboard y sus diferencias con los archivos de diseño.
+\end{itemize}
+
+\section{Diseño}
+\subsection{Arquitectura}
+La Fig.~\ref{fig:bloques} muestra el flujo de señal. El camino de audio pasa por los interruptores, la red de suma, el atenuador y el amplificador de potencia. El camino de control parte de los pulsadores \red{UP} y \red{DN}, que mueven un contador de ocho estados. Su código de tres bits direcciona los dos multiplexores.
+
+\begin{figure}[!t]
+\centering
+\begin{tikzpicture}[font=\footnotesize,>={Stealth[length=2mm]},
+ b/.style={draw=azul,fill=azul!7,rounded corners=2pt,align=center,minimum height=9mm,inner xsep=3pt},
+ n/.style={b,draw=naranja,fill=naranja!9},node distance=8mm and 4.2mm]
+\node[b] (f) {3 fuentes};
+\node[b,right=of f] (s) {Selección\\y suma};
+\node[b,right=of s] (a) {Atenuador\\4051 (U2)};
+\node[b,right=of a] (p) {LM3875};
+\node[b,right=of p] (o) {8 $\Omega$};
+\node[n,below=of a] (c) {Contador\\0 a 7};
+\node[n,left=of c] (u) {UP\\DN};
+\node[n,right=of c] (l) {4051 (U1)\\y 8 LED};
+\draw[->] (f)--(s); \draw[->] (s)--(a); \draw[->] (a)--(p); \draw[->] (p)--(o);
+\draw[->] (u)--(c); \draw[->] (c)--(a); \draw[->] (c)--(l);
+\end{tikzpicture}
+\caption{Diagrama de bloques: camino de audio (arriba) y de control (abajo).}\label{fig:bloques}
+\end{figure}
+
+\begin{figure*}[!t]
+\centering
+\begin{circuitikz}[scale=0.8,transform shape,line width=0.5pt,font=\small]
+\ctikzset{resistors/scale=0.65,capacitors/scale=0.6,bipoles/thickness=1.2,grounds/scale=0.8,switches/scale=0.7}
+% entradas
+\foreach \y/\n/\f in {1.6/1/1 kHz,0/2/5 kHz,-1.6/3/10 kHz}{
+ \draw (0,\y) node[ocirc]{} node[left,align=right]{$V_\n$} to[R,l={$R_A$ 10k}] (2.4,\y) to[nos,l=S1.\n] (4.1,\y) -- (4.4,\y);}
+\draw (4.4,1.6) -- (4.4,-1.6); \draw (4.4,0) node[circ]{} -- (5.5,0) node[midway,above]{$V_S$};
+% multiplexor
+\draw[fill=azul!6] (5.5,-2.2) rectangle (7.5,2.2);
+\node at (6.5,0.3) {U2}; \node at (6.5,-0.2) {4051};
+\node[right] at (5.5,0) {X}; \node[above] at (6.5,-2.2) {A\, B\, C};
+\draw[-{Stealth[length=2mm]}] (6.5,-3.1) node[below]{código $k$} -- (6.5,-2.2);
+\foreach \y/\n/\r in {1.7/0/{1,25k},0.7/1/{2,5k},-1.5/7/10k}{
+ \draw (7.5,\y) node[left]{X\n} to[R,l=\r] (10.1,\y);}
+\node at (8.8,-0.35) {$\vdots$}; \node[font=\footnotesize] at (9.55,-0.4) {$R_k$};
+\draw (10.1,1.7) -- (10.1,-1.5); \draw (10.1,0.7) node[circ]{} -- (11.3,0.7);
+% derivación
+\draw[naranja,line width=0.8pt] (11.3,0.7) to[R,l_={$R_S$ 1k}] (11.3,-1.6) node[ground]{};
+\draw (11.3,0.7) node[circ]{} to[R,l={$R_B$ 1k}] (13.4,0.7);
+% amplificador
+\draw (14.5,0.21) node[op amp,noinv input up](U){}; \node at (14.45,0.21) {U3};
+\draw (13.4,0.7) -- (U.+);
+\draw (U.up) -- ++(0,0.35) node[vcc]{+12 V}; \draw (U.down) -- ++(0,-0.2) node[vee]{$-$12 V};
+\draw (U.-) -- (13.0,-0.28) -- (13.0,-2.5) coordinate(m) node[circ]{};
+\draw (m) to[R,l={$R_F$ 30k}] (16.3,-2.5) -- (16.3,0.21);
+\draw (m) to[R,l_={$R_i$ 1k}] (13.0,-4.1) to[C,l_={$C_i$ 22 $\mu$F}] (13.0,-5.1) node[ground]{};
+\draw (U.out) -- (16.3,0.21) node[circ]{} -- (17.6,0.21) to[R,l={$R_L$ 8 $\Omega$}] (17.6,-1.9) node[ground]{};
+\node[above] at (17.0,0.21) {$V_O$};
+\end{circuitikz}
+\caption{Camino de audio con los módulos unidos. U3 es el LM3875. $R_S$, en naranja, es la derivación a tierra del módulo de ganancia que falta en el archivo integrado (Sección~\ref{sec:integ}). Se omiten los condensadores de alimentación de \qty{22}{\micro\farad}.}\label{fig:circuito}
+\end{figure*}
+
+\subsection{Selección y suma}
+Cada fuente llega a un nodo común $V_S$ por una resistencia $R_A=\qty{10}{\kilo\ohm}$ y un contacto de S1 (Fig.~\ref{fig:circuito}). Un canal con el interruptor abierto no carga la suma. En el módulo de suma, un potenciómetro $R_P=\qty{10}{\kilo\ohm}$ une ese nodo con tierra y hace de volumen manual. Con $m$ canales activos y el cursor al máximo,
+\begin{equation}
+V_S=\frac{1}{m+R_A/R_P}\sum_{i=1}^{m}V_i=\frac{1}{m+1}\sum_{i=1}^{m}V_i .
+\label{eq:suma}
+\end{equation}
+La red no necesita componentes activos, pero el nivel de cada canal depende de cuántos se mezclen: $1/2$, $1/3$ o $1/4$ de la entrada.
+
+\subsection{Amplificador de potencia}
+El LM3875 trabaja como amplificador no inversor con $\pm\qty{12}{\volt}$. Su ganancia en la banda de audio y su frecuencia de corte inferior son
+\begin{equation}
+G=1+\frac{R_F}{R_i}=31,\qquad f_L=\frac{1}{2\pi R_iC_i}=\qty{7,2}{\hertz}.
+\label{eq:amp}
+\end{equation}
+El condensador $C_i$ reduce la ganancia en continua a 1, de modo que el desplazamiento de entrada no se amplifica hacia el parlante. $R_B=\qty{1}{\kilo\ohm}$ limita la corriente que entra por la entrada no inversora al apagar el equipo~\cite{lm3875ds}.
+
+\subsection{Atenuador de ocho niveles}
+El multiplexor U2 conecta la señal a una de ocho resistencias, $R_k=(k+1)\,\qty{1,25}{\kilo\ohm}$, donde $k$ es el código de selección. Junto con $R_S=\qty{1}{\kilo\ohm}$ a tierra forman un divisor. Con una fuente de baja impedancia y sin contar la resistencia del canal,
+\begin{equation}
+A_k=\frac{R_S}{R_k+R_S},
+\label{eq:aten}
+\end{equation}
+que va de \num{0,444} en $k=0$ a \num{0,091} en $k=7$, un intervalo de \qty{13,8}{\decibel}.
+
+\subsection{Barra de LED}
+U1 aplica \qty{12}{\volt} a una de las ocho líneas X0 a X7 (Fig.~\ref{fig:leds}). Cada línea alimenta la base de un BC547 en colector común, que enciende un LED por una resistencia de \qty{500}{\ohm} (\qty{450}{\ohm} en X0). Siete diodos 1N4748A, usados en directa, enlazan las bases desde X7 hasta X0. Al activar la línea $n$, la corriente baja por la cadena y enciende también los LED inferiores, así que el código $n$ produce una barra de $n+1$ LED: tres verdes, tres amarillos y dos rojos. Los transistores evitan que la corriente de los LED pase por el multiplexor.
+
+\begin{figure}[!t]
+\centering
+\begin{circuitikz}[scale=0.8,transform shape,line width=0.5pt,font=\small]
+\ctikzset{resistors/scale=0.6,diodes/scale=0.55,bipoles/thickness=1.2,grounds/scale=0.8,transistors/scale=0.9}
+\foreach \x/\n/\r/\q in {0/7/500/1,3.2/6/500/2,7.4/0/450/8}{
+ \draw (\x,2.7) node[ocirc]{} node[above]{X\n} -- (\x,-0.4);
+ \draw (\x+0.9,-0.4) node[npn](Q){}; \draw (\x,-0.4) -- (Q.B);
+ \node[right] at (\x+0.9,-0.4) {Q\q};
+ \draw (Q.C) -- (\x+0.9,0.3) node[vcc]{+12 V};
+ \draw (Q.E) to[R,l={\r\ $\Omega$}] (\x+0.9,-2.9) to[leD] (\x+0.9,-4.2) node[ground]{};}
+\draw (0,2.1) node[circ]{} to[D,l=D9] (3.2,2.1) node[circ]{} to[D,l=D10] (5.2,2.1);
+\node at (5.6,2.1) {$\cdots$}; \draw (6.0,2.1) -- (7.4,2.1) node[circ]{};
+\node at (5.7,-1.6) {$\cdots$};
+\end{circuitikz}
+\caption{Barra de LED. Se muestran tres de las ocho etapas iguales; X0 a X7 son las salidas de U1, cuya entrada común está a \qty{12}{\volt}.}\label{fig:leds}
+\end{figure}
+
+\subsection{Contador con topes}\label{sec:cont}
+El 74LS192 es un contador decimal ascendente y descendente con dos relojes y carga asíncrona~\cite{ls192}. Sin protección, pasaría de 7 a 8 y de 0 a 9, y el volumen saltaría de un extremo al otro. Los topes aprovechan la carga: en lugar de bloquear el reloj, el circuito vuelve a cargar el valor límite mientras el pulsador está presionado. Los pulsadores son activos en bajo y la carga se activa con
+\begin{equation}
+\PL=\UP\cdot Z+\DN\cdot\negado{T},
+\label{eq:pl}
+\end{equation}
+donde $Z=Q_3+Q_2+Q_1+Q_0$ indica que la cuenta no es cero y $T=\negado{Q_3}\,Q_2Q_1Q_0$, que es siete. Un 74LS257 elige el dato que se carga: 0111 si $Z=1$ y 0000 si $Z=0$. La Tabla~\ref{tab:cont} reúne los casos.
+
+\begin{table}[!t]
+\caption{Estados del contador}\label{tab:cont}
+\centering\footnotesize
+\begin{tabular}{@{}lccl@{}}
+\toprule
+\textbf{Acción} & \textbf{Cuenta} & \textbf{Carga} & \textbf{Resultado} \\ \midrule
+Ninguna & 0 a 7 & No & Se mantiene \\
+Pulsar UP & 0 a 6 & No & Sube 1 \\
+Pulsar UP & 7 & 0111 & Se mantiene en 7 \\
+Pulsar DN & 1 a 7 & No & Baja 1 \\
+Pulsar DN & 0 & 0000 & Se mantiene en 0 \\
+Pulsar ambos & 1 a 6 & 0111 & Salta a 7 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+El contador avanza con el flanco de subida, al soltar el pulsador. En los topes, $\PL$ vuelve a nivel alto después de ese flanco, porque la señal debe atravesar dos compuertas. La carga sigue activa cuando llega el flanco y este no se cuenta.
+
+\section{Metodología de validación}
+Las conexiones y los valores se leyeron directamente de los archivos de Multisim y Proteus con un programa, para que las simulaciones correspondan al circuito dibujado y no a una transcripción. Se realizaron cinco ensayos:
+\begin{enumerate}
+\item \textbf{Mezcla:} las siete combinaciones de S1 con tonos de \num{1}, \num{5} y \qty{10}{\kilo\hertz} y \qty{150}{\milli\volt} de pico. La amplitud de cada tono se obtuvo por análisis de Fourier.
+\item \textbf{Frecuencia y recorte:} barrido de \qty{1}{\hertz} a \qty{1}{\mega\hertz} y aumento de la entrada hasta deformar la salida.
+\item \textbf{Volumen:} ganancia a \qty{1}{\kilo\hertz} en los ocho códigos, con uno y con tres canales.
+\item \textbf{LED:} corriente de cada LED en los ocho códigos.
+\item \textbf{Contador:} todas las transiciones de 0 a 7 repetidas 500 veces.
+\end{enumerate}
+
+Los cuatro primeros se ejecutaron en ngspice~\cite{ngspice}. El LM3875 se representó con el modelo de Texas Instruments incluido en Multisim~\cite{lm3875}, que reproduce la ganancia, el ancho de banda, la velocidad de respuesta y los límites de salida típicos de la hoja de datos~\cite{lm3875ds}, pero no la temperatura ni las protecciones. Por eso los límites de peor caso y la disipación se calcularon aparte. Cada canal del 4051 se modeló como una resistencia de \qty{180}{\ohm}, el valor típico con \qty{10}{\volt} de alimentación~\cite{cd4051}. Los transistores y los LED usan modelos genéricos, estos últimos con \qty{2,2}{\volt} de caída.
+
+El contador se evaluó con una simulación lógica por eventos de la netlist completa. En cada repetición, los retardos se sortearon entre \num{3} y \qty{22}{\nano\second} para las compuertas y desde \qty{15}{\nano\second} hasta el máximo de la hoja de datos para el 74LS192, de \qty{47}{\nano\second} en la cuenta y \qty{40}{\nano\second} en la carga~\cite{ls192}.
+
+\section{Resultados de los módulos}\label{sec:res}
+\subsection{Mezcla}
+La Tabla~\ref{tab:mezcla} compara la amplitud por canal con el producto de \eqref{eq:suma} y \eqref{eq:amp}. La mayor diferencia es del \qty{0,07}{\percent}. Los canales desconectados no aparecen en la salida, si bien el interruptor se modeló como ideal. La Fig.~\ref{fig:mezcla} muestra la salida con los tres canales.
+
+\begin{table}[!t]
+\caption{Amplitud de cada canal en la salida}\label{tab:mezcla}
+\centering\footnotesize
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+\textbf{Canales} & \textbf{Teoría} & \multicolumn{3}{c}{\textbf{Simulación (V)}} & \textbf{Potencia} \\
+ & \textbf{(V)} & \textbf{1 kHz} & \textbf{5 kHz} & \textbf{10 kHz} & \textbf{(W)} \\ \midrule
+1 & 2,325 & 2,325 & -- & -- & 0,34 \\
+2 & 2,325 & -- & 2,325 & -- & 0,34 \\
+3 & 2,325 & -- & -- & 2,323 & 0,34 \\
+1 y 2 & 1,550 & 1,550 & 1,550 & -- & 0,30 \\
+1 y 3 & 1,550 & 1,550 & -- & 1,549 & 0,30 \\
+2 y 3 & 1,550 & -- & 1,550 & 1,549 & 0,30 \\
+1, 2 y 3 & 1,163 & 1,162 & 1,162 & 1,162 & 0,25 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[!t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=\columnwidth,height=4.2cm,xmin=0,xmax=1,ymin=-4,ymax=4,
+ xlabel={Tiempo (ms)},ylabel={Salida (V)}]
+\addplot[azul,line width=0.9pt] table[x=t,y=v]{datos/mezcla.dat};
+\end{axis}
+\end{tikzpicture}
+\caption{Salida sobre \qty{8}{\ohm} con los tres canales activos y \qty{150}{\milli\volt} de pico en cada entrada.}\label{fig:mezcla}
+\end{figure}
+
+\subsection{Banda y potencia máxima}
+Con un canal activo, la ganancia es de \qty{23,8}{\decibel} a \qty{1}{\kilo\hertz} y cae \qty{3}{\decibel} en \qty{7,2}{\hertz} y \qty{291}{\kilo\hertz} (Fig.~\ref{fig:frec}). Entre \qty{20}{\hertz} y \qty{20}{\kilo\hertz} la mayor variación es de \qty{0,54}{\decibel} y se debe a $C_i$.
+
+La salida se recorta primero en el semiciclo negativo, a \qty{-9,06}{\volt}, cuando un solo canal supera \qty{0,58}{\volt} de pico. En ese punto entrega \qty{5}{\watt}. En términos del nodo de entrada del amplificador, el límite es de \qty{0,29}{\volt} de pico.
+
+\begin{figure}[!t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=\columnwidth,height=4.2cm,xmode=log,xmin=1,xmax=1e6,ymin=0,ymax=28,
+ xlabel={Frecuencia (Hz)},ylabel={Ganancia (dB)}]
+\fill[gray!18] (axis cs:20,0) rectangle (axis cs:20000,28);
+\node[font=\scriptsize] at (axis cs:632,6) {Banda de audio};
+\addplot[azul,line width=1pt] table[x=f,y=g]{datos/frecuencia.dat};
+\end{axis}
+\end{tikzpicture}
+\caption{Respuesta en frecuencia desde una entrada hasta el parlante, con el potenciómetro al máximo.}\label{fig:frec}
+\end{figure}
+
+\subsection{Límites del LM3875}\label{sec:lm}
+La Tabla~\ref{tab:lm} compara el diseño con la hoja de datos~\cite{lm3875ds}. La alimentación total de \qty{24}{\volt} es válida, pero queda solo \qty{4}{\volt} por encima del mínimo: ambas fuentes deben mantenerse sobre \qty{10}{\volt} con carga. La potencia de \qty{5}{\watt} corresponde a la caída de salida típica. Con la máxima, de \qty{5}{\volt}, el pico se limita a \qty{7}{\volt} y la potencia a \qty{3,1}{\watt}. Con el producto ganancia-ancho de banda mínimo, la respuesta aún supera los \qty{20}{\kilo\hertz}, con una caída de \qty{0,4}{\decibel} a esa frecuencia.
+
+\begin{table}[!t]
+\caption{Diseño frente a la hoja de datos del LM3875}\label{tab:lm}
+\centering\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Parámetro} & \textbf{Hoja de datos} & \textbf{Diseño} \\ \midrule
+Alimentación total & 20 a 84 V & 24 V \\
+Ganancia estable & $\geq$ 10 & 31 \\
+Potencia (según caída) & 1,6/2,7 V típ.; 5 V máx. & 5,0 W; 3,1 W \\
+Ganancia $\times$ banda & 8 MHz típ.; 2 MHz mín. & $\geq$ 65 kHz \\
+Desacoplo por fuente & $\geq$ 10 $\mu$F y 0,1 $\mu$F & Solo 22 $\mu$F \\
+Temperatura de unión & 150 \textdegree C máx. & Con disipador \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+La disipación máxima con señal senoidal es
+\begin{equation}
+P_{D}=\frac{V_T^2}{2\pi^2R_L}=\qty{3,6}{\watt},
+\label{eq:pd}
+\end{equation}
+con $V_T=\qty{24}{\volt}$. Al sumar \qty{0,7}{\watt} de consumo en reposo se obtienen \qty{4,4}{\watt}. Sin disipador, la resistencia térmica de \qty{43}{\celsius\per\watt} elevaría la unión más de \qty{180}{\celsius} sobre el ambiente y actuaría la protección térmica. Para no pasar de \qty{150}{\celsius} con \qty{50}{\celsius} de ambiente se necesita un disipador de \qty{21}{\celsius\per\watt} o menos, montado con pasta térmica.
+
+\subsection{Barra de LED}
+En los ocho códigos se enciende el número previsto de LED y los demás quedan apagados. La Fig.~\ref{fig:corr} muestra que la corriente no es uniforme: cada diodo de la cadena resta unos \qty{0,65}{\volt}, por lo que el LED de X0 pasa de \qty{19,9}{\milli\ampere} cuando está solo a \qty{10,6}{\milli\ampere} con la barra completa. Toda la barra consume \qty{110}{\milli\ampere}. Las corrientes superan los \qty{10}{\milli\ampere} que el modelo de Proteus fija como máximo para estos LED, así que conviene comprobar el dato del componente real o aumentar las resistencias.
+
+\begin{figure}[!t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=\columnwidth,height=4.6cm,ybar,bar width=5pt,xmin=-0.6,xmax=7.6,ymin=0,ymax=29,
+ xtick={0,...,7},xticklabels={X0,X1,X2,X3,X4,X5,X6,X7},xmajorgrids=false,
+ ylabel={Corriente (mA)},xlabel={LED},legend columns=2,legend pos=north east]
+\addplot[fill=naranja,draw=naranja] table[x=led,y=n3]{datos/leds.dat}; \addlegendentry{Código 3}
+\addplot[fill=azul,draw=azul] table[x=led,y=n7]{datos/leds.dat}; \addlegendentry{Código 7}
+\end{axis}
+\end{tikzpicture}
+\caption{Corriente en cada LED para dos códigos de selección.}\label{fig:corr}
+\end{figure}
+
+\subsection{Contador}
+Las \num{8000} pulsaciones dieron el resultado de la Tabla~\ref{tab:cont}. Una secuencia de nueve pulsaciones de subida y nueve de bajada recorre 0 a 7, se detiene en 7, regresa a 0 y se detiene allí. El ensayo mostró además dos casos límite. Si se presionan ambos pulsadores a la vez entre 1 y 6, se carga 7 y, según cuál se suelte primero, el contador termina en 7 o en 6. Y como la entrada de borrado está fija a tierra, el estado al encender no está definido; si fuera 8 o 9, los topes no actuarían hasta volver al intervalo de 0 a 7.
+
+\section{Unión de los módulos}\label{sec:integ}
+El archivo integrado reúne el atenuador, el amplificador, la barra de LED y el 74LS192, pero la revisión de sus conexiones muestra que los módulos aún no forman un sistema completo. La Tabla~\ref{tab:integ} resume lo que falta.
+
+\begin{table}[!t]
+\caption{Cambios necesarios en el archivo integrado}\label{tab:integ}
+\centering\footnotesize
+\begin{tabularx}{\columnwidth}{@{}YY@{}}
+\toprule
+\textbf{Estado actual} & \textbf{Cambio} \\ \midrule
+$R_S$ está en serie con la entrada del LM3875 & Conectarla a tierra, como en el módulo de ganancia \\ \addlinespace
+La entrada de U2 es un nivel lógico de prueba & Conectar el nodo de suma $V_S$ \\ \addlinespace
+Las salidas del contador están libres y no figuran los topes & Llevar $Q_0$ a $Q_2$ a U1 y U2 e incluir la lógica de la Sección~\ref{sec:cont} \\ \addlinespace
+A mayor código, más LED y menos volumen & Invertir el orden de las resistencias $R_k$ \\ \addlinespace
+U1 conmuta \qty{12}{\volt} con un modelo alimentado a \qty{5}{\volt} & Alimentar U1 a \qty{12}{\volt} y adaptar sus líneas de selección \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Derivación del atenuador}
+En el módulo de ganancia, $R_S$ va a tierra y se cumple \eqref{eq:aten}. En el archivo integrado, la resistencia equivalente quedó en serie con la entrada no inversora. Esa entrada casi no toma corriente, de modo que no hay divisor: la simulación da \qty{29,8}{\decibel} en los ocho códigos y el volumen no cambia. Basta con conectar $R_S$ a tierra, como en la Fig.~\ref{fig:circuito}.
+
+\subsection{Carga sobre la red de suma}
+Con $R_S$ en su lugar, el atenuador carga la red de suma, que tiene una impedancia alta. Si se retira el potenciómetro y se incluye la resistencia del canal, $R_{\mathrm{on}}$, la ganancia de cada canal es
+\begin{equation}
+\frac{V_O}{V_i}=G\,\frac{R_S}{R_A+m\,(R_{\mathrm{on}}+R_k+R_S)} .
+\label{eq:carga}
+\end{equation}
+La resistencia $R_A$ domina el denominador y el intervalo de volumen se reduce a \qty{4,6}{\decibel} con un canal y a \qty{8,0}{\decibel} con tres (Fig.~\ref{fig:vol}). El nivel también baja: con \qty{150}{\milli\volt} de pico, la potencia máxima es de unos \qty{9}{\milli\watt}. Un seguidor de tensión entre $V_S$ y U2 elimina esa carga. En la simulación, con un seguidor ideal, el intervalo se recupera hasta \qty{13,3}{\decibel} y la potencia sube a \qty{0,23}{\watt}. Las diferencias entre \eqref{eq:carga} y ngspice son menores que \qty{0,001}{\decibel}.
+
+\begin{figure}[!b]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=\columnwidth,height=4.7cm,xmin=-0.3,xmax=7.3,ymin=-5,ymax=52,xtick={0,...,7},ytick={0,10,20,30},
+ xlabel={Código de selección $k$},ylabel={Ganancia por canal (dB)},legend columns=2,legend pos=north east]
+\addplot[black,densely dotted,line width=0.9pt,mark=x,mark options={solid}] table[x=k,y=entregado]{datos/volumen.dat}; \addlegendentry{Archivo integrado}
+\addplot[azul,line width=0.9pt,mark=*,mark size=1.5pt] table[x=k,y=seg1]{datos/volumen.dat}; \addlegendentry{Con seguidor}
+\addplot[naranja,line width=0.9pt,mark=square*,mark size=1.4pt] table[x=k,y=dir1]{datos/volumen.dat}; \addlegendentry{Directo, 1 canal}
+\addplot[naranja,densely dashed,line width=0.9pt,mark=triangle*,mark size=1.7pt,mark options={solid}] table[x=k,y=dir3]{datos/volumen.dat}; \addlegendentry{Directo, 3 canales}
+\end{axis}
+\end{tikzpicture}
+\caption{Ganancia desde una entrada hasta la salida. Las curvas «directo» y «con seguidor» incluyen $R_S$ a tierra; la del seguidor corresponde a un canal.}\label{fig:vol}
+\end{figure}
+
+\subsection{Sentido de la escala}
+Con el mismo código en ambos multiplexores, la barra crece mientras el volumen disminuye. En el archivo integrado esto se evita a mano, con 111 en U1 y 000 en U2. La solución más simple es montar las resistencias en orden inverso, con \qty{10}{\kilo\ohm} en X0 y \qty{1,25}{\kilo\ohm} en X7, sin añadir componentes.
+
+\subsection{Niveles de tensión}\label{sec:niveles}
+Un 4051 solo conduce señales comprendidas entre $V_{EE}$ y $V_{DD}$~\cite{cd4051}, lo que afecta a los dos multiplexores:
+\begin{itemize}
+\item U2 recibe audio centrado en cero y necesita una $V_{EE}$ negativa, por ejemplo $\pm\qty{5}{\volt}$. Con $V_{DD}=\qty{5}{\volt}$ requiere al menos \qty{3,5}{\volt} como nivel alto, y el 74LS192 garantiza solo \qty{2,7}{\volt}~\cite{ls192}. Una resistencia a \qty{5}{\volt} en cada línea corrige la diferencia.
+\item U1 conmuta \qty{12}{\volt} y debe alimentarse al menos con esa tensión. Su nivel alto mínimo ya es de \qty{7}{\volt} con una alimentación de \qty{10}{\volt}, de modo que las líneas de selección necesitan un adaptador, como un 74LS07 de colector abierto, que admite hasta \qty{30}{\volt} en la salida~\cite{ls07}.
+\end{itemize}
+
+\section{Primera implementación en protoboard}\label{sec:proto}
+\begin{figure}[!t]
+\centering
+\newcommand{\marca}[3]{\node[circle,draw=white,line width=0.6pt,fill=naranja,text=white,font=\sffamily\bfseries\scriptsize,inner sep=0pt,minimum size=3.6mm] at (#1,#2) {#3};}
+\begin{tikzpicture}
+\node[inner sep=0pt,anchor=south west] (im) {\includegraphics[width=\columnwidth]{figuras/protoboard.jpg}};
+\begin{scope}[x={(im.south east)},y={(im.north west)}]
+\marca{0.779}{0.845}{1}\marca{0.803}{0.745}{2}
+\marca{0.300}{0.590}{3}\marca{0.903}{0.373}{3}
+\marca{0.151}{0.250}{4}\marca{0.937}{0.715}{4}
+\marca{0.638}{0.298}{5}\marca{0.516}{0.755}{6}\marca{0.080}{0.420}{7}
+\end{scope}
+\end{tikzpicture}
+\caption{Primera implementación en protoboard. 1:~entradas de audio; 2:~interruptores de selección; 3:~resistencias de los atenuadores; 4:~amplificadores LM384; 5:~pulsadores; 6:~lógica del contador; 7:~barra de LED.}\label{fig:proto}
+\end{figure}
+
+El mezclador se montó en protoboard en septiembre de 2023 y llegó a funcionar (Fig.~\ref{fig:proto}). El bloque central reúne la lógica del contador, con el 74LS257 que elige el dato de carga (Sección~\ref{sec:cont}). Un interruptor de seis posiciones selecciona las tres entradas.
+
+El montaje conserva la arquitectura de la Fig.~\ref{fig:bloques}, pero difiere de los archivos de diseño en tres aspectos:
+\begin{itemize}
+\item \textbf{Amplificador:} usa el LM384N porque no se consiguió el LM3875. El LM384 trabaja con una sola fuente de 12 a \qty{26}{\volt} y su ganancia interna es fija, de 50 en valor típico~\cite{lm384}, frente a 31 del LM3875 en este diseño.
+\item \textbf{Salida estéreo:} tiene un atenuador de ocho resistencias y un amplificador por cada canal de salida, como pide el enunciado. Los archivos de diseño contienen un solo camino de audio.
+\item \textbf{Barra de LED:} tiene tres LED azules y cinco rojos, y sus transistores son de un encapsulado mayor que el del BC547.
+\end{itemize}
+El montaje comprobó el funcionamiento del conjunto, pero no se registraron mediciones. Por el cambio de amplificador, la ganancia, la banda y la potencia de la Sección~\ref{sec:res} no se aplican a él.
+
+\section{Limitaciones y trabajo futuro}
+Los resultados numéricos provienen de simulaciones: la implementación en protoboard funcionó, pero no se registraron mediciones y usa otro amplificador. Los modelos no cubren el ruido del cableado ni la diafonía entre canales, y la disipación del LM3875 es un cálculo de peor caso. Los archivos de diseño tienen una sola salida; para la salida estéreo hay que duplicar el camino de audio, como se hizo en el montaje. Quedan pendientes:
+\begin{itemize}
+\item aplicar los cambios de la Tabla~\ref{tab:integ} y simular el sistema completo en un solo archivo;
+\item añadir a los archivos el seguidor de tensión y el segundo canal de salida;
+\item incorporar un circuito antirrebote en los pulsadores y un borrado al encender;
+\item añadir el disipador y un condensador cerámico de \qty{0,1}{\micro\farad} junto a cada terminal de alimentación del LM3875;
+\item montar el diseño con el LM3875 y medir su ganancia, ruido y temperatura.
+\end{itemize}
+
+\section{Conclusiones}
+Se diseñó un mezclador de tres canales que selecciona, suma y amplifica señales de audio, con volumen por pulsadores y sin microcontrolador. La suma pasiva y el LM3875 cubren la banda de audio con una variación de \qty{0,54}{\decibel} y se describen con expresiones sencillas, que coinciden con ngspice. La alimentación de $\pm\qty{12}{\volt}$ cumple la hoja de datos del amplificador con poco margen, y su uso continuo exige un disipador. La recarga del valor límite en el 74LS192 resolvió los topes del volumen sin intervenir los relojes, y la cadena de diodos convierte un multiplexor en una barra de ocho LED.
+
+La primera implementación en protoboard, estéreo y con el LM384N, llegó a funcionar. En los archivos de diseño, los módulos funcionan por separado, pero su unión requiere cambios. El más importante es devolver a tierra la resistencia del atenuador, porque sin ella los ocho códigos dan la misma ganancia. Un seguidor de tensión permite además conservar casi todo el intervalo de volumen, que de otro modo baja de \qty{13,3}{\decibel} a \qty{4,6}{\decibel}. El siguiente paso es aplicar estas correcciones y contrastarlas con mediciones.
+
+\begin{thebibliography}{99}
+\bibitem{enunciado} E. Rivera Alvarado, «Proyecto 1: procesamiento de señales analógicas», EL-3217 Taller de Diseño Analógico, Tecnológico de Costa Rica.
+\bibitem{lm3875ds} Texas Instruments, «LM3875 Overture audio power amplifier series: high-performance 56W audio power amplifier», hoja de datos SNAS083D, abril de 2013.
+\bibitem{ls192} Texas Instruments, «SN74LS192, SN74LS193: synchronous 4-bit up/down counters (dual clock with clear)», hoja de datos SDLS074. [En línea]. Disponible en: \url{https://www.ti.com/lit/ds/symlink/sn74ls193.pdf}
+\bibitem{ngspice} «ngspice: open source SPICE simulator». [En línea]. Disponible en: \url{https://ngspice.sourceforge.io}
+\bibitem{lm3875} Texas Instruments, «LM3875», modelo PSpice, versión 2.0, 2012. Incluido en NI Multisim 14.
+\bibitem{cd4051} Texas Instruments, «CD405xB CMOS single 8-channel analog multiplexer or demultiplexer with logic-level conversion», hoja de datos SCHS047. [En línea]. Disponible en: \url{https://www.ti.com/lit/ds/symlink/cd4051b.pdf}
+\bibitem{ls07} Texas Instruments, «SN74LS07: hex buffers and drivers with open-collector high-voltage outputs», hoja de datos. [En línea]. Disponible en: \url{https://www.ti.com/lit/ds/symlink/sn74ls07.pdf}
+\bibitem{lm384} Texas Instruments, «LM384 5W audio power amplifier», hoja de datos SNAS547C, abril de 2013. [En línea]. Disponible en: \url{https://www.ti.com/lit/ds/symlink/lm384.pdf}
+\end{thebibliography}
+\end{document}

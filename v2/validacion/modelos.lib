@@ -1,0 +1,265 @@
+* Modelos de la v2 del mezclador (ngspice 47 con XSPICE)
+* Valores típicos de las hojas de datos; los extremos se barren desde validar.py con .param
+
+* ---------- Amplificador de potencia LM1875 (TI SNAS524A) ----------
+* GBW 5,5 MHz, AOL 90 dB, SR 8 V/us, Iq 53 mA a +-12 V, Ib 0,2 uA.
+* Caída de salida 1,4 V + 0,8 ohm*I, ajustada a la curva "Power Output vs Supply Voltage" (8 ohm, THD 1 %).
+* No modela el límite de corriente de 4 A ni la protección térmica.
+* no usar la función "limit" en fuentes B: ngspice 47 la evalúa como 0 sin avisar
+.subckt LM1875 inp inn vee out vcc
+Rn n1 0 25k
+En ie inp n1 0 1
+Rid ie inn 1meg
+Ib1 inp 0 {ib_pa}
+Ib2 inn 0 {ib_pa}
+Bg 0 x I=8m*tanh(34.56m*(V(ie,inn)+{vos_pa})/8m)
+Rx x 0 915k
+Cx x 0 1n
+Bch x 0 I=min(max((V(x)-V(vcc)+1.35)*0.2,0),20m)
+Bcl 0 x I=min(max((V(vee)+1.35-V(x))*0.2,0),20m)
+Rp x2 x1 1k
+Cp x2 0 26p
+Ex x1 0 x 0 1
+Bo o1 0 V=max(min(V(x2),max(V(vcc)-1.4,0)),min(V(vee)+1.4,0))
+Vs o1 o2 0
+Ro o2 out 0.8
+Dsub vee vcc DSUB
+Bq vcc vee I={iq_pa}*min(max(V(vcc,vee)/16,0),1)
+Bp vcc 0 I=max(I(Vs),0)
+Bm 0 vee I=max(-I(Vs),0)
+.ends
+
+* ---------- NE5532 (TI SLOS075) ----------
+* GBW 10 MHz, AOL 100 dB, SR 9 V/us, Ib 200 nA, 5 nV/rHz, salida a 2 V de cada riel
+.subckt NE5532 inp inn out vcc vee
+Rn n1 0 1.5k
+En ie inp n1 0 1
+Rid ie inn 300k
+Ib1 inp 0 200n
+Ib2 inn 0 200n
+Bg 0 x I=1.8m*tanh(12.57m*(V(ie,inn)+{vos_oa})/1.8m)
+Rx x 0 7.96meg
+Cx x 0 200p
+Bch x 0 I=min(max((V(x)-V(vcc)+1.95)*0.05,0),5m)
+Bcl 0 x I=min(max((V(vee)+1.95-V(x))*0.05,0),5m)
+Bo o1 0 V=max(min(V(x),max(V(vcc)-2,0)),min(V(vee)+2,0))
+Vs o1 o2 0
+Ro o2 out 30
+Dsub vee vcc DSUB
+Bq vcc vee I=4m*min(max(V(vcc,vee)/6,0),1)
+Bp vcc 0 I=max(I(Vs),0)
+Bm 0 vee I=max(-I(Vs),0)
+.ends
+
+* ---------- CD4051B (TI SCHS047) ----------
+* rON {ron_mux} (180 típ., 400 máx. con 10 V), 0,2 pF entre canales, 30 pF en la salida, 160 ns de retardo
+.subckt CD4051 x4 x6 com x7 x5 inh vee vss c b a x3 x0 x1 x2 vdd
+Ra a af 10k
+Ca af 0 16p
+Rb b bf 10k
+Cb bf 0 16p
+Rc c cf 10k
+Cc cf 0 16p
+Ri inh if 10k
+Ci if 0 16p
+.func h(v) {0.5+0.5*tanh(12*((v)-2.5))}
+Ben en 0 V=1-h(V(if))
+Bh3 a1 0 V=h(V(af))
+Bh4 b1 0 V=h(V(bf))
+Bh5 c1 0 V=h(V(cf))
+.func gs(s) {1e-10+(s)*(s)*(s)*(s)/{ron_mux}}
+B0 x0 com I=V(x0,com)*gs(V(en)*(1-V(a1))*(1-V(b1))*(1-V(c1)))
+B1 x1 com I=V(x1,com)*gs(V(en)*V(a1)*(1-V(b1))*(1-V(c1)))
+B2 x2 com I=V(x2,com)*gs(V(en)*(1-V(a1))*V(b1)*(1-V(c1)))
+B3 x3 com I=V(x3,com)*gs(V(en)*V(a1)*V(b1)*(1-V(c1)))
+B4 x4 com I=V(x4,com)*gs(V(en)*(1-V(a1))*(1-V(b1))*V(c1))
+B5 x5 com I=V(x5,com)*gs(V(en)*V(a1)*(1-V(b1))*V(c1))
+B6 x6 com I=V(x6,com)*gs(V(en)*(1-V(a1))*V(b1)*V(c1))
+B7 x7 com I=V(x7,com)*gs(V(en)*V(a1)*V(b1)*V(c1))
+C0 x0 com 0.2p
+C1 x1 com 0.2p
+C2 x2 com 0.2p
+C3 x3 com 0.2p
+C4 x4 com 0.2p
+C5 x5 com 0.2p
+C6 x6 com 0.2p
+C7 x7 com 0.2p
+Cos com 0 30p
+Rvdd vdd 0 10meg
+Rvee vee 0 10meg
+.ends
+
+* ---------- Lógica 74HC a 5 V ----------
+.model adc adc_bridge(in_low=2.5 in_high=2.5)
+.model dac dac_bridge(out_low=0 out_high=1 out_undef=0.5 t_rise=6n t_fall=6n)
+.model schm sw(vt={(vtp+vtm)/2} vh={(vtp-vtm)/2} ron=1 roff=1e9)
+.model adcs adc_bridge(in_low=0.5 in_high=0.5)
+
+.subckt SALIDA d y vcc
+Ad [d] [k] dac
+Bk k1 0 V=V(k)*V(vcc)
+Rk k1 y 50
+.ends
+
+.subckt INV14 a y vcc td=12n
+V1 u 0 1
+Ru u s 1k
+S1 s 0 a 0 schm
+Cin a 0 5p
+Aa [s] [d] adcs
+Ab d q buf
+.model buf d_buffer(rise_delay={td} fall_delay={td})
+Xo q y vcc SALIDA
+.ends
+
+.subckt NAND3 a b c y vcc td=10n
+Ca a 0 5p
+Cb b 0 5p
+Cc c 0 5p
+Aa [a b c] [da db dc] adc
+Ag [da db dc] q nd
+.model nd d_nand(rise_delay={td} fall_delay={td})
+Xo q y vcc SALIDA
+.ends
+
+* 74HC193: biestables T con la lógica de reloj del diagrama del fabricante. Q0..Q3 arrancan en {ini0..3}
+.subckt HC193 up dn clr q0 q1 q2 q3 vcc
+Cu up 0 5p
+Cd dn 0 5p
+Cm clr 0 5p
+Aa [up dn clr] [u d m] adc
+A1 u nu inv
+A2 d nd inv
+A3 [nu nd] c0 nor
+A4 [nu e0] p1 and
+A5 [nd f0] r1 and
+A6 [p1 r1] c1 nor
+A7 [nu e0 e1] p2 and
+A8 [nd f0 f1] r2 and
+A9 [p2 r2] c2 nor
+A10 [nu e0 e1 e2] p3 and
+A11 [nd f0 f1 f2] r3 and
+A12 [p3 r3] c3 nor
+A20 f0 c0 null m e0 f0 ff0
+A21 f1 c1 null m e1 f1 ff1
+A22 f2 c2 null m e2 f2 ff2
+A23 f3 c3 null m e3 f3 ff3
+.model inv d_inverter(rise_delay=2n fall_delay=2n)
+.model nor d_nor(rise_delay=2n fall_delay=2n)
+.model and d_and(rise_delay=2n fall_delay=2n)
+.model ff0 d_dff(clk_delay={td_q0} reset_delay=15n rise_delay=1n fall_delay=1n ic={ini0})
+.model ff1 d_dff(clk_delay={td_q1} reset_delay=15n rise_delay=1n fall_delay=1n ic={ini1})
+.model ff2 d_dff(clk_delay={td_q2} reset_delay=15n rise_delay=1n fall_delay=1n ic={ini2})
+.model ff3 d_dff(clk_delay=15n reset_delay=15n rise_delay=1n fall_delay=1n ic=0)
+Xa e0 q0 vcc SALIDA
+Xb e1 q1 vcc SALIDA
+Xc e2 q2 vcc SALIDA
+Xd e3 q3 vcc SALIDA
+.ends
+
+* ---------- LM3914 (barra, 10 salidas) ----------
+* Escalera interna de 10 x 1k, referencia de 1,25 V y corriente de LED = 10 x I(REFOUT)
+.subckt LM3914 l1 vm vp rlo sig rhi refo refa mode l10 l9 l8 l7 l6 l5 l4 l3 l2
+Rs sig 0 50meg
+R1 rlo t1 1k
+R2 t1 t2 1k
+R3 t2 t3 1k
+R4 t3 t4 1k
+R5 t4 t5 1k
+R6 t5 t6 1k
+R7 t6 t7 1k
+R8 t7 t8 1k
+R9 t8 t9 1k
+R10 t9 rhi 1k
+Vr rf refa 1.25
+Vm rf refo 0
+Bv vp vm I=(6m+I(Vm))*min(max(V(vp,vm)/3,0),1)
+.func sk(s,t,o) {(0.5+0.5*tanh(((s)-(t)+{vos_led})/2m))*tanh(max(o,0)/0.25)}
+B1 l1 vm I=10*I(Vm)*sk(V(sig),V(t1),V(l1))
+B2 l2 vm I=10*I(Vm)*sk(V(sig),V(t2),V(l2))
+B3 l3 vm I=10*I(Vm)*sk(V(sig),V(t3),V(l3))
+B4 l4 vm I=10*I(Vm)*sk(V(sig),V(t4),V(l4))
+B5 l5 vm I=10*I(Vm)*sk(V(sig),V(t5),V(l5))
+B6 l6 vm I=10*I(Vm)*sk(V(sig),V(t6),V(l6))
+B7 l7 vm I=10*I(Vm)*sk(V(sig),V(t7),V(l7))
+B8 l8 vm I=10*I(Vm)*sk(V(sig),V(t8),V(l8))
+B9 l9 vm I=10*I(Vm)*sk(V(sig),V(t9),V(l9))
+B10 l10 vm I=10*I(Vm)*sk(V(sig),V(rhi),V(l10))
+Rz1 l1 0 100meg
+Rz2 l2 0 100meg
+Rz3 l3 0 100meg
+Rz4 l4 0 100meg
+Rz5 l5 0 100meg
+Rz6 l6 0 100meg
+Rz7 l7 0 100meg
+Rz8 l8 0 100meg
+Rz9 l9 0 100meg
+Rz10 l10 0 100meg
+.ends
+
+* ---------- L7805: 5 V, caída de 2 V, 5 mA de reposo ----------
+.subckt L7805 vi gnd vo
+Bo o1 gnd V=max(min({v7805},V(vi,gnd)-1.7),0)
+Vs o1 o2 0
+Ro o2 vo 0.05
+Dsub gnd vi DSUB
+Bi vi gnd I=max(I(Vs),0)+5m*min(max(V(vi,gnd)/7,0),1)
+.ends
+
+* ---------- Diodos ----------
+.model DSUB d(is=1e-12 n=1 rs=0.5)
+.model D1N5822 d(is=2.2u n=1.05 rs=0.04 cjo=400p bv=40 ibv=0.5m)
+.model D1N4148 d(is=4.35n n=1.906 rs=0.6458 cjo=4p tt=4n bv=100 ibv=100u)
+.model D1N5231 d(is=1e-14 n=1 rs=1 bv=4.98 ibv=5m nbv=8)
+.model LROJO d(is=1e-19 n=1.9 rs=3)
+.model LAMAR d(is=5e-20 n=1.9 rs=3)
+.model LVERD d(is=2e-20 n=1.9 rs=4)
+
+* ---------- Conmutador DPDT JS202011AQN ----------
+* 2 y 5 comunes; con pos=1 el común va a 1 y 4 (fuente), con pos=0 a 3 y 6 (GND)
+.subckt DPDT p1 p2 p3 p4 p5 p6 pos=0
+R1 p2 p1 {pos ? 0.05 : 1e9}
+R2 p2 p3 {pos ? 1e9 : 0.05}
+R3 p5 p4 {pos ? 0.05 : 1e9}
+R4 p5 p6 {pos ? 1e9 : 0.05}
+C1 p2 p1 0.5p
+C2 p5 p4 0.5p
+.ends
+
+* ---------- Encapsulados completos (nodos en el orden de los pines 1 a N) ----------
+.subckt U_NE5532 o1 m1 p1 vm p2 m2 o2 vp
+Xa p1 m1 o1 vp vm NE5532
+Xb p2 m2 o2 vp vm NE5532
+.ends
+.subckt U_HC14 a1 y1 a2 y2 a3 y3 gnd y4 a4 y5 a5 y6 a6 vcc
+X1 a1 y1 vcc INV14 td={td_inv1}
+X2 a2 y2 vcc INV14 td={td_inv2}
+X3 a3 y3 vcc INV14 td={td_inv3}
+X4 a4 y4 vcc INV14 td={td_inv4}
+X5 a5 y5 vcc INV14
+X6 a6 y6 vcc INV14
+.ends
+* 1A 1B 2A 2B 2C 2Y GND 3Y 3A 3B 3C 1Y 1C VCC
+.subckt U_HC10 a1 b1 a2 b2 c2 y2 gnd y3 a3 b3 c3 y1 c1 vcc
+X1 a1 b1 c1 y1 vcc NAND3 td={td_nand1}
+X2 a2 b2 c2 y2 vcc NAND3 td={td_nand2}
+X3 a3 b3 c3 y3 vcc NAND3 td={td_nand3}
+.ends
+* D1 Q1 Q0 DOWN UP Q2 Q3 GND D3 D2 /PL /CO /BO CLR D0 VCC (la carga no se usa)
+.subckt U_HC193 d1 q1 q0 dn up q2 q3 gnd d3 d2 pl co bo clr d0 vcc
+X1 up dn clr q0 q1 q2 q3 vcc HC193
+Rco co 0 1g
+Rbo bo 0 1g
+Rpl pl 0 1g
+.ends
+* Jack con contactos de reposo: 1 manga, 2 punta, 3 anillo, 4 reposo de punta, 5 reposo de anillo
+.subckt JACK s t r tn rn con=1
+R1 t tn {con ? 1e10 : 0.03}
+R2 r rn {con ? 1e10 : 0.03}
+.ends
+
+* ---------- Valores nominales ----------
+.param ib_pa=0.2u vos_pa=1m iq_pa=53m vos_oa=0.5m ron_mux=180 v7805=5 vos_led=0
+.param vtp=2.9 vtm=1.9 td_inv1=12n td_inv2=12n td_inv3=12n td_inv4=12n
+.param td_nand1=10n td_nand2=10n td_nand3=10n td_q0=20n td_q1=20n td_q2=20n
+.param ini0=0 ini1=0 ini2=0 sw1=1 sw2=0 sw3=0 con1=1 con2=1 con3=1

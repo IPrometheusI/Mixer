@@ -1,0 +1,505 @@
+\documentclass[conference]{IEEEtran}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[spanish,es-tabla,es-noshorthands,es-lcroman]{babel}
+\usepackage{amsmath,amssymb,graphicx,booktabs,tabularx,array,microtype,cite}
+\usepackage{siunitx}
+\sisetup{output-decimal-marker={,},per-mode=symbol,group-minimum-digits=5,group-separator={\,},retain-explicit-plus,range-phrase={ a }}
+\usepackage[american]{circuitikz}
+\usetikzlibrary{positioning,arrows.meta,calc}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.17,/pgf/number format/use comma,/pgf/number format/1000 sep={},
+  every axis/.append style={font=\footnotesize,line width=0.5pt,grid=major,
+  grid style={gray!25,line width=0.3pt},tick align=outside,tick pos=left,
+  legend style={font=\scriptsize,draw=gray!50,fill=white,cells={anchor=west}}}}
+\definecolor{azul}{RGB}{31,94,168}
+\definecolor{naranja}{RGB}{208,92,20}
+\usepackage[hidelinks]{hyperref}
+\hypersetup{pdftitle={Mezclador de audio estéreo de tres canales con volumen digital en una sola placa},
+  pdfauthor={Maickol A. Fernández Obando, Yerbis Vargas Morales}}
+\newcommand{\red}[1]{\textsf{\small #1}}
+\newcommand{\negado}[1]{\overline{#1}}
+\newcommand{\UP}{\mathrm{UP}}
+\newcommand{\DN}{\mathrm{DN}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+
+\begin{document}
+\renewcommand{\IEEEkeywordsname}{Palabras clave}
+\title{Mezclador de Audio Estéreo de Tres Canales con Volumen Digital en una Sola Placa}
+\author{\IEEEauthorblockN{Maickol A. Fernández Obando}
+\IEEEauthorblockA{\textit{Escuela de Ingeniería Electrónica}\\
+\textit{Tecnológico de Costa Rica}\\
+Campus San Carlos\\
+unknownhuman@estudiantec.cr}
+\and
+\IEEEauthorblockN{Yerbis Vargas Morales}
+\IEEEauthorblockA{\textit{Escuela de Ingeniería Electrónica}\\
+\textit{Tecnológico de Costa Rica}\\
+Campus San Carlos\\
+yerbis67@estudiantec.cr}}
+\maketitle
+
+\begin{abstract}
+Se presenta la segunda versión de un mezclador de audio de tres canales con volumen por pulsadores y sin microcontrolador. En los archivos de diseño de la primera, los módulos estaban separados, la salida era monofónica y el volumen variaba apenas \qty{4,6}{\decibel} al unirlos. El nuevo diseño reúne en una placa de \qtyproduct{100 x 100}{\milli\metre} la mezcla activa estéreo, un atenuador de ocho niveles, dos amplificadores LM1875 para parlantes de \qty{8}{\ohm}, el contador de volumen y una barra de ocho LED. El circuito completo se simuló en ngspice y se comprobó que sus piezas, valores y conexiones son los del esquemático de fabricación. Con $\pm\qty{12}{\volt}$, cada salida entrega \qty{4,9}{\watt} sin recorte, la banda se extiende de \qty{5,3}{\hertz} a \qty{107}{\kilo\hertz} y el volumen recorre \qty{41,4}{\decibel} en pasos de unos \qty{6}{\decibel}. El nivel de un canal no cambia al activar los demás. El contador respetó sus topes en \num{1920} pulsaciones con rebotes, umbrales y retardos aleatorios. Los dos amplificadores necesitan un disipador común de \qty{6,4}{\celsius\per\watt} o menos. La placa cumple las reglas de fabricación, pero aún no se ha armado: todos los resultados son de simulación y no incluyen la distorsión.
+\end{abstract}
+\begin{IEEEkeywords}
+mezclador de audio, amplificador sumador, multiplexor analógico, control de volumen, LM1875, circuito impreso, ngspice
+\end{IEEEkeywords}
+
+\section{Introducción}
+El punto de partida de este trabajo es un proyecto de curso~\cite{enunciado}: mezclar tres fuentes de audio en cualquier combinación, reproducirlas en parlantes estéreo y ajustar el volumen con pulsadores, con el nivel a la vista en una fila de LED. Una primera versión~\cite{v1} resolvió cada función con circuitos analógicos y lógica discreta, y su montaje en protoboard llegó a funcionar. El análisis de sus archivos de diseño dejó, sin embargo, una lista de problemas: el nivel de cada canal dependía de cuántos se mezclaran, el atenuador cargaba la red de suma, el volumen y la barra de LED crecían en sentidos opuestos, los pulsadores no tenían antirrebote y el nivel al encender no estaba definido.
+
+Este artículo describe la segunda versión, que corrige esos problemas y lleva el sistema a una sola placa lista para fabricar. Sus aportes son:
+\begin{itemize}
+\item una cadena de audio estéreo cuyo volumen es casi lineal en decibelios y no depende de los canales activos;
+\item un control de volumen con antirrebote, topes y arranque en silencio, hecho con tres integrados lógicos;
+\item una validación del circuito completo ligada al esquemático de fabricación, con tolerancias y retardos aleatorios;
+\item el cálculo térmico, el análisis de la tierra de la placa y una carcasa con los parlantes integrados.
+\end{itemize}
+
+\section{Diseño}
+\subsection{Arquitectura}
+La Fig.~\ref{fig:bloques} resume el sistema. El camino de audio es doble, uno por cada salida, y sus dos mitades son idénticas. El camino de control es único: los pulsadores mueven un contador de 0 a 7 cuyo código de tres bits, $k$, fija a la vez la atenuación de ambas salidas y el número de LED encendidos.
+
+\begin{figure}[!t]
+\centering
+\begin{tikzpicture}[font=\scriptsize,>={Stealth[length=2mm]},
+ b/.style={draw=azul,fill=azul!7,rounded corners=2pt,align=center,minimum height=9mm,inner xsep=2.6pt},
+ n/.style={b,draw=naranja,fill=naranja!9},node distance=8mm and 3.6mm]
+\node[b] (f) {3 entradas\\estéreo};
+\node[b,right=of f] (s) {Selección y\\suma (U1)};
+\node[b,right=of s] (a) {Atenuador\\(U2, U3)};
+\node[b,right=of a] (p) {Potencia\\(U4, U5)};
+\node[b,right=of p] (o) {2 $\times$\\8 $\Omega$};
+\node[n,below=of a] (c) {Contador\\(U7, U8)};
+\node[n,left=of c] (r) {Antirrebote\\(U6)};
+\node[n,left=of r] (u) {VOL $+$\\VOL $-$};
+\node[n,right=of c] (l) {Barra de\\LED (U9)};
+\draw[->] (f)--(s); \draw[->] (s)--(a); \draw[->] (a)--(p); \draw[->] (p)--(o);
+\draw[->] (u)--(r); \draw[->] (r)--(c); \draw[->] (c)--node[right]{$k$}(a); \draw[->] (c)--(l);
+\end{tikzpicture}
+\caption{Diagrama de bloques: camino de audio (arriba) y de control (abajo).}\label{fig:bloques}
+\end{figure}
+
+\begin{figure*}[!t]
+\centering
+\begin{circuitikz}[scale=0.755,transform shape,line width=0.5pt,font=\small]
+\ctikzset{resistors/scale=0.6,capacitors/scale=0.55,bipoles/thickness=1.2,grounds/scale=0.8,switches/scale=0.8}
+% entradas y seleccion
+\foreach \y/\n in {2.1/1,0/2,-2.1/3}{
+ \node[spdt,xscale=-1] (s\n) at (1.0,\y) {};
+ \draw (s\n.out 1) -- ++(-0.3,0) node[ocirc]{} node[left]{$V_\n$};
+ \draw (s\n.out 2) -- ++(-0.12,0) -- ++(0,-0.12) node[ground]{};
+ \draw (s\n.in) to[R,l={$R_\n$ 10k}] (3.3,\y);}
+\node[above] at (1.0,2.45) {SW1}; \node[above] at (1.0,0.35) {SW2}; \node[above] at (1.0,-1.75) {SW3};
+\draw (3.3,2.1) -- (3.3,-2.1);
+% sumador
+\node[op amp] (A) at (5.2,-0.49) {}; \node at (5.15,-0.49) {U1};
+\draw (3.3,0) node[circ]{} -- (A.-); \draw (A.+) -- ++(0,-0.35) node[ground]{};
+\draw (3.8,0) node[circ]{} -- (3.8,2.3) to[C,l={$C_1$ 100p}] (6.6,2.3) -- (6.6,-0.49);
+\draw (3.8,1.2) node[circ]{} to[R,l={$R_7$ 10k}] (6.6,1.2) node[circ]{};
+\draw (A.out) -- (6.6,-0.49) node[circ]{} to[C,l_={$C_3$ 10$\mu$}] (8.0,-0.49) -- (8.0,2.7) -- (9.9,2.7);
+% escalera
+\draw (9.9,2.7) to[R,l_={$R_9$ 2,4k}] (9.9,1.1) node[circ]{} to[R,l_={$R_{10}$ 1,2k}] (9.9,-0.5) node[circ]{} -- (9.9,-0.75);
+\node at (9.9,-0.97) {$\vdots$}; \draw (9.9,-1.4) -- (9.9,-1.6) node[circ]{} to[R,l_={$R_{17}$ 20}] (9.9,-3.1) node[ground]{};
+\draw[fill=azul!6] (10.8,-2.1) rectangle (12.6,1.7);
+\node at (11.8,0.55) {U2}; \node at (11.8,0.05) {4051};
+\draw (9.9,1.1) -- (10.8,1.1) node[right]{X7}; \draw (9.9,-0.5) -- (10.8,-0.5) node[right]{X6}; \draw (9.9,-1.6) -- (10.8,-1.6) node[right]{X0};
+\node at (11.05,-0.97) {$\vdots$};
+\draw[naranja,-{Stealth[length=2mm]}] (11.9,-3.0) node[below]{código $k$} -- (11.9,-2.1);
+% acople y entrada de potencia
+\draw (12.6,0) to[C,l={$C_5$ 10$\mu$}] (14.2,0) node[circ]{} to[R,l_={$R_{27}$ 30k}] (14.2,-2.1) node[ground]{};
+\draw (14.2,0) to[R,l={$R_{29}$ 1k}] (16.0,0) node[circ]{} to[C,l_={$C_7$ 100p}] (16.0,-2.1) node[ground]{};
+\node[op amp,noinv input up] (P) at (18.0,-0.49) {}; \node at (17.95,-0.49) {U4};
+\draw (16.0,0) -- (P.+); \draw (P.up) -- ++(0,0.3) node[vcc]{+12 V}; \draw (P.down) -- ++(0,-0.15) node[vee]{$-$12 V};
+\draw (P.-) -- (16.7,-0.98) -- (16.7,-3.0) node[circ]{} to[R,l={$R_{31}$ 30k}] (19.5,-3.0) -- (19.5,-0.49);
+\draw (16.7,-3.0) to[R,l_={$R_{33}$ 1k}] (16.7,-4.4) to[C,l_={$C_9$ 47$\mu$}] (16.7,-5.4) node[ground]{};
+% salida
+\draw (P.out) -- (19.5,-0.49) node[circ]{} -- (20.4,-0.49) node[circ]{} to[R,l={$R_{35}$ 1}] (20.4,-2.1) to[C,l={$C_{11}$ 220n}] (20.4,-3.2) node[ground]{};
+\draw (20.4,-0.49) -- (22.3,-0.49) to[loudspeaker] (22.3,-1.9) -- (22.3,-2.0) node[ground]{}; \node[right] at (22.4,-1.95) {8 $\Omega$}; \node[above] at (21.4,-0.49) {$V_O$};
+\end{circuitikz}
+\caption{Camino de audio de la salida izquierda; el de la derecha es igual, con U3, U5 y la otra mitad de U1. U4 es el LM1875. Entre X6 y X0 hay otras cinco tomas (Tabla~\ref{tab:vol}). Resistencias en ohmios y condensadores en faradios.}\label{fig:audio}
+\end{figure*}
+
+\subsection{Selección y mezcla}
+Cada entrada estéreo pasa por un interruptor doble que conecta sus dos señales al sumador o lleva las resistencias a tierra (Fig.~\ref{fig:audio}). Un canal apagado no deja, por tanto, ninguna entrada al aire. El NE5532~\cite{ne5532} suma con ganancia unitaria e inversión:
+\begin{equation}
+V_M=-\sum_{i=1}^{3}\frac{R_7}{R_i}\,V_i=-(V_1+V_2+V_3).
+\label{eq:suma}
+\end{equation}
+Como el nodo de suma es una tierra virtual, el nivel de cada canal no depende de los demás. En la primera versión, con suma pasiva, bajaba a $1/2$, $1/3$ o $1/4$ de la entrada según el número de canales activos. $C_1$ limita la banda del sumador a \qty{159}{\kilo\hertz}.
+
+\subsection{Atenuador de ocho niveles}
+La salida del sumador alimenta una escalera de nueve resistencias con ocho tomas. Un CD4051B elige la toma $k$, y la atenuación sin carga es
+\begin{equation}
+A_k=\frac{R_{T,k}}{R_T}\approx 2^{\,k-8},\qquad R_T=\qty{4838}{\ohm},
+\label{eq:aten}
+\end{equation}
+donde $R_{T,k}$ es la resistencia entre la toma y tierra. Cada paso duplica la tensión, es decir, suma \qty{6}{\decibel}. Con valores comerciales, el error respecto a la escala ideal no pasa de \qty{0,5}{\decibel} (Tabla~\ref{tab:vol}).
+
+Dos decisiones resuelven los defectos del atenuador anterior. Primero, lo excita una salida de baja impedancia, de modo que no altera la mezcla. Segundo, el CD4051B trabaja con $\pm\qty{5}{\volt}$ y conduce la señal centrada en cero; sus líneas de selección, referidas a tierra, reciben niveles CMOS de \qty{5}{\volt}, por encima de los \qty{3,5}{\volt} que exige~\cite{cd4051}.
+
+\begin{table}[!t]
+\caption{Tomas del atenuador y ganancia total}\label{tab:vol}
+\centering\footnotesize
+\begin{tabular}{@{}crcccc@{}}
+\toprule
+\textbf{Nivel} & $\boldsymbol{R_{T,k}}$ & \multicolumn{2}{c}{$\boldsymbol{A_k}$ \textbf{(dB)}} & \textbf{Ganancia} & \textbf{LED} \\
+$\boldsymbol{k}$ & \textbf{($\Omega$)} & \textbf{Ideal} & \textbf{Real} & \textbf{total (dB)} & \\ \midrule
+0 & 20 & $-$48,2 & $-$47,7 & $-$18,0 & 1 \\
+1 & 40 & $-$42,1 & $-$41,7 & $-$12,0 & 2 \\
+2 & 79 & $-$36,1 & $-$35,7 & $-$6,1 & 3 \\
+3 & 154 & $-$30,1 & $-$29,9 & $-$0,3 & 4 \\
+4 & 304 & $-$24,1 & $-$24,0 & 5,6 & 5 \\
+5 & 604 & $-$18,1 & $-$18,1 & 11,5 & 6 \\
+6 & 1238 & $-$12,0 & $-$11,8 & 17,6 & 7 \\
+7 & 2438 & $-$6,0 & $-$6,0 & 23,4 & 8 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Etapa de potencia}
+El LM1875~\cite{lm1875} trabaja como amplificador no inversor de ganancia
+\begin{equation}
+G=1+\frac{R_{31}}{R_{33}}=31,
+\label{eq:amp}
+\end{equation}
+por encima del mínimo de 10 que requiere para ser estable. $C_9$ reduce la ganancia en continua a 1. $R_{29}$ y $C_7$ filtran la radiofrecuencia en la entrada, y $R_{35}$ y $C_{11}$ forman la red de compensación de la salida.
+
+$C_5$ está después del multiplexor y no antes. Así, la corriente de entrada del LM1875 circula por $R_{27}$ y no por la escalera, y el cambio de nivel no desplaza la continua de la salida. Al incluir la carga de $R_{27}$ y la resistencia del CD4051B en conducción, $R_{\mathrm{on}}$, la ganancia total es
+\begin{equation}
+\left|\frac{V_O}{V_i}\right|=\frac{R_7}{R_g+R_1}\cdot\frac{A_k\,R_{27}}{R_{27}+R_{\mathrm{on}}+A_k(1-A_k)R_T}\cdot G ,
+\label{eq:total}
+\end{equation}
+con $R_g$ como resistencia de salida de la fuente.
+
+\subsection{Contador con topes}
+Cada pulsador descarga un condensador de \qty{100}{\nano\farad} que se recarga por \qty{100}{\kilo\ohm} (Fig.~\ref{fig:control}). Al soltarlo, la tensión tarda unos \qty{9}{\milli\second} en alcanzar el umbral típico del 74HC14, y los rebotes más breves no llegan al contador. El 74HC193 cuenta con el flanco de subida de un reloj mientras el otro está en alto~\cite{hc193}. Un 74HC10 genera los dos relojes:
+\begin{align}
+\mathrm{CLK}_{\UP}&=\negado{\UP\cdot\negado{T}\cdot\negado{\DN}}, & T&=Q_2Q_1Q_0, \label{eq:up}\\
+\mathrm{CLK}_{\DN}&=\negado{\DN\cdot Z\cdot\negado{\UP}}, & Z&=Q_2+Q_1+Q_0. \label{eq:dn}
+\end{align}
+$T$ vale 1 solo en la cuenta 7 y $Z$ vale 0 solo en la cuenta 0, así que el reloj queda bloqueado en alto en los extremos. La tercera compuerta del 74HC10 produce $\negado{T}$, y tres diodos con una resistencia forman $Z$ (Fig.~\ref{fig:aux}). Cada pulsador bloquea además el reloj del otro. La cuenta avanza al soltar.
+
+\begin{figure}[!t]
+\centering
+\begin{circuitikz}[scale=0.71,transform shape,line width=0.5pt,font=\small]
+\ctikzset{resistors/scale=0.6,capacitors/scale=0.55,bipoles/thickness=1.2,grounds/scale=0.8}
+\foreach \y/\b/\u/\t/\o/\r/\c in {2.6/VOL $+$/\UP/\negado{T}/\negado{\DN}/37/23,-2.2/VOL $-$/\DN/Z/\negado{\UP}/38/24}{
+ \draw (0,\y+1.5) node[vcc]{+5 V} to[R,l_={$R_{\r}$ 100k}] (0,\y) node[circ]{} to[nopb,l_={\b}] (0,\y-1.5) node[ground]{};
+ \draw (0,\y) -- (0.9,\y) node[circ]{} to[C] (0.9,\y-1.5) node[ground]{}; \node[right] at (1.15,\y-1.0) {$C_{\c}$ 100n};
+ \ctikzset{logic ports/scale=1.05}
+ \node[invschmitt port] (I) at (2.45,\y) {}; \draw (0.9,\y) -- (I.in);
+ \ctikzset{logic ports/scale=1.15}
+ \node[american nand port,number inputs=3] (N) at (6.35,\y) {};
+ \draw (I.out) -- (3.35,\y) |- (N.in 1); \node[above] at (4.0,\y+0.35) {$\u$};
+ \draw (N.in 2) -- ++(-0.15,0) node[left]{$\t$}; \draw (N.in 3) -- ++(-0.15,0) node[left]{$\o$};
+ \draw (N.out) -- (7.3,\y);}
+\node at (2.35,3.45) {U6}; \node at (5.35,3.65) {U7};
+\draw[fill=naranja!8] (7.3,-3.2) rectangle (9.4,3.4);
+\node at (8.45,1.1) {U8}; \node at (8.45,0.6) {74HC193};
+\node[right] at (7.3,2.6) {UP}; \node[right] at (7.3,-2.2) {DOWN}; \node[right] at (7.3,-0.4) {CLR};
+\draw (7.3,-0.4) -- (6.8,-0.4) node[left]{RESET};
+\foreach \y/\q in {-0.1/2,-0.8/1,-1.5/0} \draw (9.4,\y) node[left]{$Q_\q$} -- (9.8,\y);
+\draw (9.8,-0.1) -- (9.8,-1.5); \draw[-{Stealth[length=2mm]}] (9.8,-0.8) -- (10.35,-0.8) node[right]{$k$};
+\end{circuitikz}
+\caption{Antirrebote y contador con topes. El origen de $\negado{T}$, $Z$ y RESET se muestra en la Fig.~\ref{fig:aux}.}\label{fig:control}
+\end{figure}
+
+\begin{figure}[!t]
+\centering
+\begin{circuitikz}[scale=0.71,transform shape,line width=0.5pt,font=\small]
+\ctikzset{resistors/scale=0.6,capacitors/scale=0.55,diodes/scale=0.5,bipoles/thickness=1.2,grounds/scale=0.8}
+% T negada
+\ctikzset{logic ports/scale=1.15}
+\node[american nand port,number inputs=3] (N) at (2.6,3.2) {}; \node at (1.75,4.2) {U7};
+\foreach \i/\q in {1/2,2/1,3/0} \draw (N.in \i) -- ++(-0.3,0) node[left]{$Q_\q$};
+\draw (N.out) -- ++(0.3,0) node[right]{$\negado{T}$};
+% Z
+\foreach \y/\q/\d in {4.2/2/6,3.2/1/5,2.2/0/4} \draw (6.0,\y) node[ocirc]{} node[left]{$Q_\q$} to[D,l={D\d}] (8.2,\y);
+\draw (8.2,4.2) -- (8.2,2.2); \draw (8.2,3.2) node[circ]{} -- (9.2,3.2) node[circ]{} -- (9.7,3.2) node[right]{$Z$};
+\draw (9.2,3.2) to[R,l={$R_{40}$ 10k}] (9.2,1.5) node[ground]{};
+% reinicio
+\draw (1.2,0.5) node[vcc]{+5 V} to[R,l_={$R_{39}$ 100k}] (1.2,-1.1) node[circ]{} to[eC,l_={$C_{25}$ 10$\mu$}] (1.2,-2.6) node[ground]{};
+\ctikzset{logic ports/scale=1.05}
+\node[invschmitt port] (I) at (3.6,-1.1) {}; \draw (1.2,-1.1) -- (I.in); \node at (3.5,-0.25) {U6};
+\draw (I.out) -- (6.0,-1.1) node[circ]{}; \node[above] at (5.2,-1.1) {RESET};
+\draw[-{Stealth[length=2mm]}] (6.0,-1.1) -- (6.0,-0.6) -- (6.7,-0.6) node[right]{CLR de U8 (cuenta 0)};
+\draw[-{Stealth[length=2mm]}] (6.0,-1.1) -- (6.0,-1.6) -- (6.7,-1.6) node[right]{INH de U2 y U3};
+\end{circuitikz}
+\caption{Señales auxiliares: topes $\negado{T}$ y $Z$ (arriba) y reinicio al encender (abajo). D4 a D6 son 1N4148.}\label{fig:aux}
+\end{figure}
+
+\begin{figure}[!t]
+\centering
+\begin{circuitikz}[scale=0.71,transform shape,line width=0.5pt,font=\small]
+\ctikzset{resistors/scale=0.6,diodes/scale=0.5,bipoles/thickness=1.2,grounds/scale=0.8}
+\definecolor{ledv}{RGB}{46,160,67}\definecolor{leda}{RGB}{240,180,20}\definecolor{ledr}{RGB}{205,40,40}
+% conversor de 3 bits
+\foreach \y/\q/\r/\v in {4.9/2/41/10k,4.0/1/42/20k,3.1/0/43/{40,2k}}
+ \draw (0,\y) node[ocirc]{} node[left]{$Q_\q$} to[R,l={$R_{\r}$ \v}] (2.2,\y);
+\draw (2.2,4.9) -- (2.2,3.1); \draw (2.2,4.0) node[circ]{} -- (4.6,4.0); \draw (3.3,4.0) node[circ]{};
+\draw (3.3,5.7) node[vcc]{+5 V} to[R,l={$R_{44}$ 26,7k}] (3.3,4.0) to[R,l={$R_{45}$ 26,7k}] (3.3,2.3) node[ground]{};
+\node[above] at (4.1,3.98) {$V_{\mathrm{DAC}}$};
+% LM3914
+\draw[fill=naranja!8] (4.95,-0.9) rectangle (7.3,6.3); \draw (4.6,4.0) -- (4.95,4.0);
+\node at (6.2,3.2) {U9}; \node at (6.2,2.7) {LM3914};
+\node[right] at (4.95,4.0) {SIG}; \node[right] at (4.95,1.7) {RHI}; \node[right] at (4.95,1.0) {REF}; \node[right] at (4.95,0.2) {RLO}; \node[right] at (4.95,-0.4) {ADJ};
+\draw (4.95,1.7) -- (4.4,1.7) node[left]{+5 V};
+\draw (4.95,1.0) -- (3.0,1.0) to[R,l_={$R_{46}$ 2,2k}] (3.0,-0.7) node[ground]{};
+\draw (4.95,0.2) -- (4.4,0.2) -- (4.4,-0.7) node[ground]{}; \draw (4.95,-0.4) -- (4.4,-0.4) node[circ]{};
+\draw (5.6,6.3) node[below]{V+} -- (5.6,6.7) -- (6.6,6.7) -- (6.6,6.3) node[below]{MODE}; \draw (6.1,6.7) node[circ]{} -- (6.1,6.8) node[vcc]{+12 V};
+\draw (6.1,-0.9) node[above]{V$-$} -- (6.1,-1.1) node[ground]{};
+% LED
+\foreach \n/\d/\c in {1/7/ledv,2/8/ledv,3/9/ledv,4/10/leda,5/11/leda,6/12/leda,7/13/ledr,8/14/ledr}{
+ \pgfmathsetmacro{\y}{-0.95+0.8*\n}
+ \draw (7.3,\y) node[left]{L\n} -- (7.9,\y); \draw (10.0,\y) to[leD*,color=\c] (7.9,\y); \draw (10.0,\y) -- (10.4,\y); \node[above left,font=\footnotesize] at (8.75,\y-0.08) {D\d};}
+\draw (10.4,-0.15) -- (10.4,6.5) node[vcc]{+5 V};
+\foreach \n in {2,...,8} \draw (10.4,{-0.95+0.8*\n}) node[circ]{};
+\end{circuitikz}
+\caption{Barra de LED. $R_{41}$ a $R_{45}$ convierten la cuenta en $V_{\mathrm{DAC}}$ y U9 enciende los LED desde D7 hasta D14. $R_{46}$ fija la corriente. Las salidas L9 y L10 no se usan.}\label{fig:leds}
+\end{figure}
+
+\subsection{Barra de LED}
+Tres resistencias ponderadas y un divisor convierten el código en una tensión continua (Fig.~\ref{fig:leds}),
+\begin{equation}
+V_{\mathrm{DAC}}=\qty{0,75}{\volt}+k\cdot\qty{0,5}{\volt},
+\label{eq:dac}
+\end{equation}
+que un LM3914 en modo de barra compara con umbrales espaciados \qty{0,5}{\volt}~\cite{lm3914}. Cada código queda en el centro de su intervalo y enciende $k+1$ LED: tres verdes, tres amarillos y dos rojos. La corriente es diez veces la que sale de la referencia, $10\times\qty{1,25}{\volt}/\qty{2,2}{\kilo\ohm}=\qty{5,7}{\milli\ampere}$, nominalmente igual en todos los LED.
+
+\begin{figure}[!t]
+\centering
+\begin{circuitikz}[scale=0.71,transform shape,line width=0.5pt,font=\small]
+\ctikzset{resistors/scale=0.6,capacitors/scale=0.55,diodes/scale=0.6,bipoles/thickness=1.2,grounds/scale=0.8}
+\draw[fill=gray!8] (-0.75,-2.9) rectangle (0,2.9); \node[above] at (-0.375,2.9) {J4};
+\node at (-0.375,2.3) {1}; \node at (-0.375,0) {2}; \node at (-0.375,-2.3) {3};
+% rama positiva
+\draw (0,2.3) to[sD,l={D1 1N5822}] (2.4,2.3) -- (6.0,2.3);
+\draw (2.4,2.3) node[circ]{} -- (2.4,2.6) node[vcc]{+12 V};
+\draw (2.4,2.3) to[eC,l={$C_{31}$ 1000$\mu$}] (2.4,0) node[circ]{};
+\draw (4.8,2.3) node[circ]{} to[C,l={$C_{33}$ 100n}] (4.8,0) node[circ]{};
+\draw[fill=azul!6] (6.0,1.6) rectangle (8.0,2.8); \node at (7.0,2.45) {U10}; \node at (7.0,2.0) {L7805}; \draw (7.0,1.6) -- (7.0,0) node[circ]{};
+\draw (8.0,2.3) -- (8.8,2.3) node[circ]{} -- (8.8,2.6) node[vcc]{+5 V};
+\draw (8.8,2.3) to[eC,l={$C_{34}$ 10$\mu$}] (8.8,0);
+% tierra
+\draw (0,0) -- (8.8,0); \draw (3.6,0) node[circ]{} -- (3.6,-0.3) node[ground]{};
+% rama negativa: el catodo de D2 mira hacia la fuente
+\draw (2.4,-2.3) to[sD,l={D2 1N5822}] (0,-2.3);
+\draw (2.4,0) to[eC,l={$C_{32}$ 1000$\mu$}] (2.4,-2.3) node[circ]{} -- (2.4,-2.6) node[vee]{$-$12 V};
+\draw (2.4,-2.3) -- (4.6,-2.3) to[R,l={$R_{47}$ 1k}] (7.0,-2.3) node[circ]{} -- (8.0,-2.3) -- (8.0,-2.6) node[vee]{$-$5 V};
+\draw (7.0,-2.3) to[zD,l_={D3 1N5231B}] (7.0,0);
+\end{circuitikz}
+\caption{Alimentación. Las tensiones de $\pm\qty{12}{\volt}$ de la placa se toman después de los diodos, a unos $\pm\qty{11,7}{\volt}$. Se omiten los condensadores de desacoplo de cada integrado.}\label{fig:alim}
+\end{figure}
+
+\subsection{Alimentación y encendido}
+La placa recibe $\pm\qty{12}{\volt}$ por dos diodos Schottky 1N5822, que la protegen contra la inversión de polaridad (Fig.~\ref{fig:alim}). Un L7805 produce \qty{5}{\volt} para la lógica, los LED y los CD4051B. La tensión de \qty{-5}{\volt} solo alimenta los dos CD4051B, que casi no consumen, y basta un diodo Zener 1N5231B con una resistencia. Cada integrado tiene además condensadores de desacoplo de \qty{100}{\nano\farad}.
+
+Al encender, $C_{25}$ se carga por $R_{39}$ y mantiene activo el reinicio unos \qty{0,9}{\second} (Fig.~\ref{fig:aux}). Mientras tanto, el contador se fija en 0 y los dos CD4051B quedan abiertos, de modo que el parlante permanece en silencio mientras se cargan los condensadores de la cadena de audio.
+
+\section{Placa y carcasa}
+\begin{figure}[!t]
+\centering
+\newcommand{\marca}[3]{\node[circle,draw=white,line width=0.6pt,fill=naranja,text=white,font=\sffamily\bfseries\scriptsize,inner sep=0pt,minimum size=3.6mm] at ({((#1-100)*13.28+54)/1396},{1-((#2-50)*13.28+14)/1356}) {#3};}
+\begin{tikzpicture}
+\node[inner sep=0pt,anchor=south west] (im) {\includegraphics[width=0.93\columnwidth]{figuras/placa.jpg}};
+\begin{scope}[x={(im.south east)},y={(im.north west)}]
+\marca{107.5}{107.3}{1}\marca{125.4}{145.5}{2}\marca{130.9}{117.4}{3}
+\marca{131}{87.7}{4}\marca{151.2}{87.7}{4}\marca{143.2}{53}{5}\marca{161.3}{53}{5}
+\marca{162}{89}{6}\marca{172}{89}{6}\marca{184}{104.5}{6}\marca{170.5}{124.5}{7}\marca{182.2}{142}{8}\marca{182.4}{71.8}{9}
+\end{scope}
+\end{tikzpicture}
+\caption{Modelo de la placa, de \qtyproduct{100 x 100}{\milli\metre}. 1:~entradas; 2:~selección de canales; 3:~sumador; 4:~atenuadores; 5:~LM1875; 6:~lógica de control; 7:~barra de LED; 8:~pulsadores; 9:~alimentación. El modelo muestra todos los LED en rojo.}\label{fig:placa}
+\end{figure}
+
+La placa (Fig.~\ref{fig:placa}) tiene dos capas y 116 componentes, todos de montaje pasante para que pueda soldarse a mano. Los controles están en el borde frontal, las entradas a la izquierda y la potencia atrás, con los LM1875 en el borde para fijarlos a un disipador. Las pistas de señal miden \qty{0,35}{\milli\metre} y las troncales de alimentación y parlantes, \qty{1,2}{\milli\metre}; ambas caras llevan planos de tierra. La revisión de reglas eléctricas y la de fabricación, configurada con límites iguales o más estrictos que los de JLCPCB~\cite{jlc}, no dan errores, y la placa coincide con el esquemático. Los componentes de una unidad cuestan 18,66~USD en LCSC, según precios de diciembre de 2026 y sin contar la placa, el disipador, la fuente ni los parlantes.
+
+Se diseñó además una carcasa para impresión 3D (Fig.~\ref{fig:carcasa}) con dos módulos: una consola con la placa y los controles, y una base con una cámara para cada parlante de \qty{78}{\milli\metre}. El conjunto mide \qtyproduct{176 x 143.5 x 143}{\milli\metre}. En el modelo se comprobó que las piezas no interfieren entre sí ni con la placa y que esta puede montarse. La carcasa no se ha impreso.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[height=4.5cm]{figuras/carcasa.jpg}\hfill\includegraphics[height=4.9cm]{figuras/carcasa_despiece.jpg}
+\caption{Carcasa: conjunto armado y despiece. Los LM1875 se fijan al disipador, que queda en un nicho ventilado en la parte trasera.}\label{fig:carcasa}
+\end{figure}
+
+\section{Metodología de validación}\label{sec:metodo}
+El circuito completo se describió en ngspice~\cite{ngspice} con las mismas referencias que el esquemático. Un programa exporta la lista de conexiones de KiCad y la compara con la simulada, pieza por pieza, para que los resultados correspondan a la placa que se va a fabricar. El mismo programa ejecuta los ensayos de la Tabla~\ref{tab:ensayos} y verifica un criterio de aceptación en cada comprobación.
+
+\begin{table}[!t]
+\caption{Ensayos y número de comprobaciones}\label{tab:ensayos}
+\centering\footnotesize
+\begin{tabularx}{\columnwidth}{@{}lYr@{}}
+\toprule
+\textbf{Ensayo} & \textbf{Condiciones} & \textbf{N.º} \\ \midrule
+Mezcla & 7 combinaciones; 1, 5 y 10 kHz a 150 mV de pico & 42 \\
+Frecuencia & 1 Hz a 10 MHz; 8 $\Omega$ y modelo de parlante & 3 \\
+Volumen & 8 niveles; 40 sorteos de tolerancias & 10 \\
+Potencia & Barrido de entrada a $\pm$12 y $\pm$15 V & 1 \\
+Sobrecarga & 3 entradas de 2 V eficaces a la vez & 1 \\
+Ruido & 20 Hz a 20 kHz en los 8 niveles & 1 \\
+LED & 8 códigos en 41 casos de tolerancias & 328 \\
+Contador & 1920 pulsaciones; 96 casos con ambos pulsadores & 3 \\
+Encendido & 8 estados iniciales, 2 corrientes de entrada & 3 \\
+Alimentación & $\pm$10,8 a $\pm$15 V y polaridad invertida & 10 \\
+Sistema & Recorrido completo del volumen con señal & 2 \\
+Conexiones & Simulación frente al esquemático & 198 \\ \midrule
+\textbf{Total} & & \textbf{602} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Los modelos de los integrados son funcionales y se ajustaron con valores típicos de las hojas de datos. El del LM1875 reproduce la ganancia, el ancho de banda, la velocidad de respuesta, el consumo y la caída de salida, pero no la distorsión, las protecciones ni la temperatura. Cada interruptor del CD4051B es una resistencia de \qty{180}{\ohm} en el caso nominal. Las tolerancias se sortearon de manera uniforme: \qty{1}{\percent} en las resistencias, 80 a \qty{400}{\ohm} en $R_{\mathrm{on}}$, 4,8 a \qty{5,2}{\volt} en el regulador y $\pm\qty{10}{\milli\volt}$ en los comparadores del LM3914.
+
+En el ensayo del contador, cada pulsación incluye hasta cuatro rebotes al cerrar y al abrir, con una duración total menor que \qty{5}{\milli\second}. Los umbrales del 74HC14, los retardos de las compuertas y los del contador también se sortearon. El ensayo se repitió con los intervalos ampliados hasta los límites de las hojas de datos~\cite{hc14,hc10,hc193}, que llegan a \qty{63}{\nano\second} en el 74HC193.
+
+Por último, la caída de tensión en la tierra se calculó aparte. El cobre de ambas caras se leyó del archivo de la placa, se convirtió en una malla de resistencias de \qty{0,2}{\milli\metre} y se resolvió con \qty{1}{\ampere} de retorno por cada parlante.
+
+\section{Resultados}\label{sec:res}
+Se cumplen las 602 comprobaciones. Salvo indicación contraria, los valores corresponden a $\pm\qty{12}{\volt}$, cargas de \qty{8}{\ohm}, volumen máximo y fuentes con \qty{100}{\ohm} de salida.
+
+\subsection{Mezcla y banda}
+En las siete combinaciones, cada canal activo aparece en ambas salidas con 2,207 a \qty{2,215}{\volt} de pico, frente a los \qty{2,217}{\volt} de \eqref{eq:total}. La diferencia es menor que el \qty{0,5}{\percent} y no depende de los canales encendidos. Un canal apagado queda \qty{94}{\decibel} por debajo, aunque este valor solo considera la capacidad del interruptor y no el acoplamiento entre pistas.
+
+La respuesta cae \qty{3}{\decibel} en \qty{5,3}{\hertz} y \qty{107}{\kilo\hertz} (Fig.~\ref{fig:frec}). Entre \qty{20}{\hertz} y \qty{20}{\kilo\hertz} la variación máxima es de \qty{0,25}{\decibel}. Con un modelo eléctrico de parlante en lugar de la resistencia no aparecen picos.
+
+\begin{figure}[!t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=\columnwidth,height=4.2cm,xmode=log,xmin=1,xmax=1e6,ymin=0,ymax=28,
+ xlabel={Frecuencia (Hz)},ylabel={Ganancia (dB)}]
+\fill[gray!18] (axis cs:20,0) rectangle (axis cs:20000,28);
+\node[font=\scriptsize] at (axis cs:632,6) {Banda de audio};
+\addplot[azul,line width=1pt] table[x=f,y=g]{datos/frecuencia.dat};
+\end{axis}
+\end{tikzpicture}
+\caption{Respuesta en frecuencia desde una entrada hasta el parlante, a volumen máximo.}\label{fig:frec}
+\end{figure}
+
+\subsection{Volumen}
+La ganancia por canal va de \num{-18,0} a \qty{+23,4}{\decibel}, un intervalo de \qty{41,4}{\decibel} (Tabla~\ref{tab:vol} y Fig.~\ref{fig:vol}). La ecuación~\eqref{eq:total} difiere de la simulación en \qty{0,01}{\decibel}, y el resultado es el mismo con uno y con tres canales. Los pasos nominales miden 5,78 a \qty{6,12}{\decibel}; con tolerancias, 5,71 a \qty{6,19}{\decibel}. La diferencia entre la salida izquierda y la derecha no pasa de \qty{0,20}{\decibel}.
+
+\begin{figure}[!t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=\columnwidth,height=4.7cm,xmin=-0.3,xmax=7.3,ymin=-22,ymax=30,xtick={0,...,7},ytick={-20,-10,0,10,20},
+ xlabel={Código de volumen $k$},ylabel={Ganancia por canal (dB)},legend pos=south east]
+\addplot[azul,line width=0.8pt] table[x=k,y=teo]{datos/volumen.dat}; \addlegendentry{Versión 2, ecuación \eqref{eq:total}}
+\addplot[azul,only marks,mark=*,mark size=1.7pt] table[x=k,y=v2]{datos/volumen.dat}; \addlegendentry{Versión 2, simulación}
+\addplot[naranja,densely dashed,line width=0.9pt,mark=square*,mark size=1.4pt,mark options={solid}] table[x=k,y=v1]{datos/volumen.dat}; \addlegendentry{Versión 1, módulos unidos}
+\end{axis}
+\end{tikzpicture}
+\caption{Ganancia en cada nivel. La curva de la versión 1, tomada de~\cite{v1}, corresponde a un canal con el atenuador conectado directamente a la red de suma.}\label{fig:vol}
+\end{figure}
+
+\subsection{Potencia, ruido y calor}
+Con las dos salidas cargadas, el recorte empieza entre 0,60 y \qty{0,65}{\volt} de pico en la entrada, cuando la salida llega a unos $\pm\qty{9,2}{\volt}$ (Fig.~\ref{fig:pot}). Antes de ese punto, cada una entrega \qty{4,9}{\watt} y la placa toma \qty{0,88}{\ampere} de media en la rama positiva. Con $\pm\qty{15}{\volt}$, la potencia sube a \qty{7,9}{\watt}. El ruido a la salida es de \qty{116}{\micro\volt}, \qty{94,6}{\decibel} por debajo de la potencia máxima.
+
+\begin{figure}[!t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=\columnwidth,height=4.5cm,xmin=0.08,xmax=0.87,ymin=0,ymax=8,
+ xlabel={Entrada (V de pico)},ylabel={Potencia (W)},legend pos=north west]
+\fill[gray!18] (axis cs:0.6,0) rectangle (axis cs:0.87,8);
+\node[font=\scriptsize] at (axis cs:0.735,0.8) {Con recorte};
+\addplot[azul,line width=0.9pt,mark=*,mark size=1.4pt] table[x=vi,y=P]{datos/potencia.dat}; \addlegendentry{Entregada por salida}
+\addplot[naranja,line width=0.9pt,mark=square*,mark size=1.3pt] table[x=vi,y=PD]{datos/potencia.dat}; \addlegendentry{Disipada por LM1875}
+\end{axis}
+\end{tikzpicture}
+\caption{Potencia entregada y disipada a $\pm\qty{12}{\volt}$ con \qty{8}{\ohm} en cada salida.}\label{fig:pot}
+\end{figure}
+
+La disipación alcanza su máximo antes que la potencia de salida. La expresión de la hoja de datos~\cite{lm1875},
+\begin{equation}
+P_D=\frac{V_S^2}{2\pi^2R_L}+V_SI_Q=\qty{4,7}{\watt},
+\label{eq:pd}
+\end{equation}
+con $V_S=\qty{23,4}{\volt}$ entre terminales e $I_Q=\qty{53}{\milli\ampere}$, concuerda con los \qty{4,6}{\watt} simulados. Con el consumo en reposo máximo, de \qty{100}{\milli\ampere}, resultan \qty{5,8}{\watt}. Si los dos integrados comparten disipador, su resistencia térmica debe cumplir
+\begin{equation}
+\theta_{SA}\leq\frac{T_J-T_A}{2P_D}-\frac{\theta_{JC}+\theta_{CS}}{2}=\qty{6,4}{\celsius\per\watt},
+\label{eq:termico}
+\end{equation}
+con $T_J=\qty{150}{\celsius}$, $T_A=\qty{50}{\celsius}$, $\theta_{JC}=\qty{3}{\celsius\per\watt}$ y $\theta_{CS}=\qty{1,6}{\celsius\per\watt}$ para una mica con pasta. El aislador es necesario porque la pestaña está unida a la alimentación negativa. La carcasa reserva espacio para un disipador comercial de \qty{5}{\celsius\per\watt}~\cite{sk481}, con el que la unión llegaría a \qty{134}{\celsius} en ese caso extremo. Con parlantes de \qty{4}{\ohm}, cada integrado disiparía \qty{7,9}{\watt}, por lo que la placa se especifica solo para \qty{8}{\ohm}.
+
+\subsection{Control y barra de LED}
+Las \num{1920} pulsaciones dieron la cuenta esperada, también al insistir en los topes, y lo mismo ocurrió con los retardos y umbrales ampliados. Al presionar ambos pulsadores, la cuenta cambia dos pasos como máximo. En los 328 casos de la barra se encendió el número correcto de LED, con 5,63 a \qty{5,74}{\milli\ampere} en cada uno y al menos \qty{220}{\milli\volt} de margen hasta el umbral más próximo, muy por encima del desplazamiento máximo de \qty{15}{\milli\volt} de los comparadores.
+
+\subsection{Sistema completo}
+La Fig.~\ref{fig:sistema} muestra la salida mientras se recorren los ocho niveles, con una pulsación de más en cada extremo. Al encender, los ocho estados iniciales posibles terminan en el nivel 0, con \qty{0,88}{\second} de silencio. El golpe en el parlante es de \qty{22}{\milli\volt} como máximo, medido desde que la alimentación supera $\pm\qty{8}{\volt}$, el mínimo del LM1875.
+
+Tres entradas de \qty{2}{\volt} eficaces a la vez producen \qty{3,9}{\volt} de pico en el multiplexor, dentro de sus $\pm\qty{5}{\volt}$. Entre $\pm\qty{10,8}{}$ y $\pm\qty{15}{\volt}$, las tensiones internas se mantienen en \num{5,00} y entre \num{-5,00} y \qty{-5,12}{\volt}. Con la polaridad invertida, la placa toma menos de \qty{0,01}{\milli\ampere}. En reposo consume \qty{172}{\milli\ampere} de la rama positiva, con los ocho LED encendidos, y \qty{121}{\milli\ampere} de la negativa.
+
+\begin{figure}[!t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[name=s,width=\columnwidth,height=3.9cm,xmin=0,xmax=1.04,ymin=-5.5,ymax=5.5,ylabel={Salida (V)},xticklabels={}]
+\addplot[azul,line width=0.25pt] table[x=t,y=v]{datos/sistema.dat};
+\end{axis}
+\begin{axis}[at={(s.below south west)},anchor=north west,yshift=-1mm,width=\columnwidth,height=3.1cm,xmin=0,xmax=1.04,ymin=-0.5,ymax=7.5,ytick={0,7},minor ytick={1,...,6},
+ xlabel={Tiempo (s)},ylabel={Nivel $k$}]
+\addplot[naranja,line width=1pt] table[x=t,y=k]{datos/sistema.dat};
+\end{axis}
+\end{tikzpicture}
+\caption{Salida izquierda con tres tonos de \num{440}, \num{660} y \qty{880}{\hertz} y \qty{120}{\milli\volt} de pico. Son dos simulaciones consecutivas: ocho pulsaciones de subida desde el nivel 0 y ocho de bajada desde el nivel 7.}\label{fig:sistema}
+\end{figure}
+
+\subsection{Tierra de la placa}
+El retorno del parlante izquierdo presenta \qty{2,5}{\milli\ohm} hasta el condensador principal y el del derecho, \qty{0,7}{\milli\ohm}. La corriente de un parlante crea una diferencia de tensión entre las referencias de entrada de la otra salida, que el amplificador multiplica por 31. La diafonía resultante es de \qty{-74}{\decibel} de la salida izquierda a la derecha y de \qty{-80}{\decibel} en sentido contrario. El cálculo no incluye otros mecanismos, como el acoplamiento capacitivo.
+
+\section{Comparación con la primera versión}
+La Tabla~\ref{tab:comp} contrasta ambos diseños. El cambio de mayor efecto es la salida de baja impedancia antes del atenuador: el intervalo de volumen pasa de 4,6 a \qty{41,4}{\decibel} (Fig.~\ref{fig:vol}). La banda superior es menor, por $C_1$ y por el producto ganancia-ancho de banda del LM1875, pero sigue siendo cinco veces mayor que la de audio. La potencia de cada salida es prácticamente la misma, porque la limita la alimentación de $\pm\qty{12}{\volt}$ y no el integrado.
+
+\begin{table}[!t]
+\caption{Archivos de diseño de la versión 1 frente a la versión 2}\label{tab:comp}
+\centering\footnotesize
+\begin{tabularx}{\columnwidth}{@{}lYY@{}}
+\toprule
+\textbf{Aspecto} & \textbf{Versión 1~\cite{v1}} & \textbf{Versión 2} \\ \midrule
+Salida & Mono & Estéreo \\
+Nivel al mezclar & 1/2, 1/3 o 1/4 & Constante \\
+Intervalo de volumen & 4,6 dB al unirlos & 41,4 dB \\
+Volumen y barra & Sentidos opuestos & Mismo sentido \\
+4051 del audio & Sin tensión negativa & $\pm$5 V \\
+Pulsadores & Sin antirrebote & RC y 74HC14 \\
+Ambos pulsadores & Salta a 7 & 2 pasos como máximo \\
+Nivel al encender & Indefinido & 0, tras 0,88 s de silencio \\
+Corriente por LED & 10,6 a 19,9 mA & 5,7 mA \\
+Banda ($-$3 dB) & 7,2 Hz a 291 kHz & 5,3 Hz a 107 kHz \\
+Potencia sin recorte & 5,0 W & 4,9 W por salida \\
+Estado & Módulos separados & Una placa, sin armar \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Limitaciones y trabajo futuro}
+Ningún resultado de este artículo es una medición. Además, hay efectos que los modelos no representan:
+\begin{itemize}
+\item \textbf{Distorsión:} no se evaluó. La hoja de datos del LM1875 la especifica con $\pm\qty{25}{\volt}$, no con $\pm\qty{12}{\volt}$.
+\item \textbf{Clic al cambiar de nivel:} la simulación no muestra ninguno, pero el modelo del CD4051B omite el acoplamiento de las líneas de selección. La hoja de datos da un valor típico de \qty{65}{\milli\volt} de pico con cargas de \qty{10}{\kilo\ohm}; en la placa las impedancias son menores, y hay que comprobarlo al oído y con osciloscopio.
+\item \textbf{Encendido y apagado:} el tramo por debajo de $\pm\qty{8}{\volt}$ queda sin verificar.
+\item \textbf{Cableado:} no se modelaron el ruido captado, la fuente real ni el acoplamiento entre pistas.
+\end{itemize}
+El nivel 0 tampoco equivale a silencio: atenúa \qty{18}{\decibel} respecto a la entrada, y para callar una fuente se usa su interruptor.
+
+El siguiente paso es fabricar y armar la placa. Antes de soldar conviene probar un LM1875 en su huella, que separa las filas de terminales \qty{3,7}{\milli\metre} frente a los \qty{4,0}{\milli\metre} del plano del fabricante. Después deben medirse la potencia, la distorsión, el ruido, la diafonía y la temperatura del disipador. En la carcasa, las cotas de fijación del parlante se estimaron a partir de una fotografía y deben confirmarse con la pieza real antes de imprimirla.
+
+\section{Conclusiones}
+La segunda versión del mezclador reúne en una sola placa la selección, la mezcla, el volumen y la potencia estéreo, sin microcontrolador y solo con componentes de montaje pasante. El sumador activo hace que el nivel de cada canal no dependa de los demás. La escalera de resistencias, excitada con baja impedancia, ofrece \qty{41,4}{\decibel} de volumen en pasos de \qty{6}{\decibel} con un error menor que \qty{0,5}{\decibel} por nivel, y una expresión sencilla predice la ganancia con una diferencia de \qty{0,01}{\decibel}.
+
+El bloqueo de los relojes resuelve los topes con un solo integrado de compuertas y tres diodos, y el antirrebote y el reinicio eliminan los estados indefinidos de la versión anterior. A $\pm\qty{12}{\volt}$, el diseño entrega \qty{4,9}{\watt} por salida, siempre que los amplificadores se monten aislados en un disipador adecuado. Comparar de forma automática la simulación con el esquemático asegura que lo validado es lo que se va a fabricar, pero no sustituye las mediciones, que son el paso pendiente.
+
+\begin{thebibliography}{99}
+\bibitem{enunciado} E. Rivera Alvarado, «Proyecto 1: procesamiento de señales analógicas», EL-3217 Taller de Diseño Analógico, Tecnológico de Costa Rica.
+\bibitem{v1} M. A. Fernández Obando y Y. Vargas Morales, «Mezclador de audio de tres canales con control digital de volumen», manuscrito, Tecnológico de Costa Rica, 2026.
+\bibitem{ne5532} Texas Instruments, «NE5532x, SA5532x dual low-noise operational amplifiers», hoja de datos SLOS075K, diciembre de 2025. [En línea]. Disponible en: \url{https://www.ti.com/lit/ds/symlink/ne5532.pdf}
+\bibitem{cd4051} Texas Instruments, «CD405xB CMOS single 8-channel analog multiplexer or demultiplexer with logic-level conversion», hoja de datos SCHS047O, mayo de 2026. [En línea]. Disponible en: \url{https://www.ti.com/lit/ds/symlink/cd4051b.pdf}
+\bibitem{lm1875} Texas Instruments, «LM1875 20W audio power amplifier», hoja de datos SNAS524A, mayo de 2004. [En línea]. Disponible en: \url{https://www.ti.com/lit/ds/symlink/lm1875.pdf}
+\bibitem{hc193} Texas Instruments, «SN54HC193, SN74HC193: 4-bit synchronous up/down counters (dual clock with clear)», hoja de datos SCLS122D, octubre de 2003. [En línea]. Disponible en: \url{https://www.ti.com/lit/ds/symlink/sn74hc193.pdf}
+\bibitem{lm3914} Texas Instruments, «LM3914 dot/bar display driver», hoja de datos SNVS761B, marzo de 2013. [En línea]. Disponible en: \url{https://www.ti.com/lit/ds/symlink/lm3914.pdf}
+\bibitem{jlc} JLCPCB, «PCB manufacturing \& assembly capabilities». [En línea]. Disponible en: \url{https://jlcpcb.com/capabilities/pcb-capabilities}. Consultado el 22 de diciembre de 2026.
+\bibitem{ngspice} «ngspice: open source SPICE simulator». [En línea]. Disponible en: \url{https://ngspice.sourceforge.io}
+\bibitem{hc14} Texas Instruments, «SNx4HC14 hex inverters with Schmitt-trigger inputs», hoja de datos SCLS085L, febrero de 2025. [En línea]. Disponible en: \url{https://www.ti.com/lit/ds/symlink/sn74hc14.pdf}
+\bibitem{hc10} Texas Instruments, «SNx4HC10 triple 3-input NAND gates», hoja de datos SCLS083E, abril de 2021. [En línea]. Disponible en: \url{https://www.ti.com/lit/ds/symlink/sn74hc10.pdf}
+\bibitem{sk481} RS Components, «Fischer Elektronik SK 481, disipador de \qty{37,5}{\milli\metre}», código 203-599. [En línea]. Disponible en: \url{https://uk.rs-online.com/web/p/heatsinks/0203599}. Consultado el 22 de diciembre de 2026.
+\end{thebibliography}
+\end{document}
