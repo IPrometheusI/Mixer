@@ -5,6 +5,12 @@
 Mezclador de tres canales con volumen digital por pulsadores y barra de ocho LED,
 sin microcontrolador. El repositorio reúne dos versiones del proyecto.
 
+![KiCad](https://img.shields.io/badge/KiCad-PCB%20rev.%202.0-314CB0?logo=kicad&logoColor=white)
+![ngspice](https://img.shields.io/badge/ngspice-simulaci%C3%B3n-e16737)
+![Autodesk Fusion](https://img.shields.io/badge/Fusion-dise%C3%B1o%203D-0696D7?logo=autodesk&logoColor=white)
+![Control](https://img.shields.io/badge/control-sin%20microcontrolador-1f6feb)
+![Estado](https://img.shields.io/badge/estado-v1%20construida%20%C2%B7%20v2%20simulada-yellow)
+
 <table>
   <tr>
     <th align="center" width="50%">Versión 1</th>
