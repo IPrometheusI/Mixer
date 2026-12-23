@@ -62,13 +62,17 @@ Todas las piezas caben en una cama de 220 × 220 mm (Creality K1C) y están pens
 
 ## Tornillería
 
-| Uso | Tornillo de cabeza cilíndrica | Insertos M3 |
+| Uso | Tornillo | Inserto ruthex RX-M3x5.7 |
 | --- | --- | --- |
-| PCB a la bandeja | 4 × M3×6 | 4 |
-| Consola a la base | 4 × M3×8 | 4 |
-| Tapa | 2 × M3×10 | 2 |
-| Rejillas y parlantes | 8 × M3×12 | 8 |
-| Panel trasero | 5 × M3×10 | 5 |
+| PCB a la bandeja | 4 × M3×6 Allen, ISO 4762 | 4 |
+| Consola a la base | 4 × M3×8 Allen, ISO 4762 | 4 |
+| Tapa | 2 × M3×10 botón, ISO 7380 | 2 |
+| Rejillas y parlantes | 8 × M3×12 Allen, ISO 4762 | 8 |
+| Panel trasero | 5 × M3×10 botón, ISO 7380 | 5 |
+
+Son 23 tornillos y 23 insertos. Están en el modelo, en los grupos `Fijaciones - …`, y siguen a los
+agujeros si estos se mueven. El panel trasero necesita cabeza de botón: su alojamiento tiene 2 mm de
+profundidad y una cabeza cilíndrica, de 3 mm, sobresaldría.
 
 Los insertos térmicos van en agujeros de Ø 4 mm y miden 5,7 mm de largo como máximo. Faltan además:
 el disipador, dos juegos de aislador y arandela para TO-220 con sus tornillos M3, un prensaestopas PG7,
@@ -100,6 +104,7 @@ cable para los parlantes y cuatro patas adhesivas de Ø 12 mm.
 
 - Las piezas impresas no chocan entre sí ni con la PCB, los jacks o el disipador. El único contacto es
   intencional: la rejilla aprieta 0,2 mm el marco del parlante.
+- Los 23 tornillos entran en sus insertos sin chocar con el plástico, la PCB ni los componentes.
 - La PCB baja en vertical, los selectores hacen su carrera y la tapa cierra sin trabarse.
 - Los condensadores caben con su altura real de la lista de compra, mayor que la del modelo de KiCad.
   El margen menor con la tapa es de 1,4 mm, en C30.
